@@ -31,10 +31,10 @@
 - [x] P4.6 Local verification (`py_compile`, JSON check, Python unit checks — `bench migrate` skipped locally due to host `sites/apps.txt` `dynamic_15primers_desk` outside app scope) & commit
 
 ## Phase 5 — Check-in, Login Audit & Flutter Polish
-- [ ] P5.1 Check-in/location audit (stale GPS re-fetch, accuracy chip, `NO_PROFILE`/`FEATURE_DISABLED`, ARB cleanup)
-- [ ] P5.2 Login audit (`platform` uppercase, flat response, `SESSION_REVOKED`/`NO_PROFILE` mapping)
-- [ ] P5.3 Flutter polish (existing motion primitives, themed spinners, `app_theme.dart` contrast & gradient)
-- [ ] P5.4 Final Quality Gate (`flutter analyze`), final local commit & Arabic delivery report
+- [x] P5.1 Check-in/location audit (stale GPS re-fetch, accuracy chip, `NO_PROFILE`/`FEATURE_DISABLED`, ARB cleanup)
+- [x] P5.2 Login audit (`platform` uppercase, flat response, `SESSION_REVOKED`/`DEVICE_LIMIT`/`NO_PROFILE` mapping, menu routing fix)
+- [x] P5.3 Flutter polish (existing motion primitives, themed spinners via `AppLoadingView`, `app_theme.dart` contrast & gradient)
+- [x] P5.4 Final Quality Gate (`flutter analyze`), final local commit & Arabic delivery report
 
 ## Notes & Conflict Resolutions
 - **Arabic field descriptions in DocType JSON:** User requested Arabic help text directly under admin-facing fields in DocType JSONs. This overrides the earlier draft note of English JSON descriptions; field `label` stays English with Arabic translations in `translations/ar.csv`, while `description` in DocType JSON is concise Arabic (<= 90 chars) so admins see it regardless of Desk UI language.
