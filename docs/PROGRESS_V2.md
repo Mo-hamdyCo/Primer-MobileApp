@@ -39,3 +39,8 @@
 ## Notes & Conflict Resolutions
 - **Arabic field descriptions in DocType JSON:** User requested Arabic help text directly under admin-facing fields in DocType JSONs. This overrides the earlier draft note of English JSON descriptions; field `label` stays English with Arabic translations in `translations/ar.csv`, while `description` in DocType JSON is concise Arabic (<= 90 chars) so admins see it regardless of Desk UI language.
 - **`Mobile Doc Config` & `Mobile KPI`:** Verified `api/v1/modules.py` L47/88/92/153 actively queries them, so both DocTypes are kept intact and simply omitted from the Setup workspace shortcuts.
+
+## Dynamic Read-Only DocType & Report Views
+- [x] Upgraded `Mobile Doc Config` (DocType & Report toggle, Arabic field descriptions, `mobile_doc_config.js` auto-fill, workspace shortcut)
+- [x] Permission-aware `bootstrap.doc_configs`, safe read-only `modules.list_docs`, `modules.get_doc`, and `modules.run_report`
+- [x] Flutter `DynamicDocListScreen`, `DynamicDocDetailScreen`, `DynamicReportScreen`, Home section + module filter chips
