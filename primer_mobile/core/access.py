@@ -2,8 +2,7 @@
 
 Enforces:
 - Least privilege access
-- Strict role and entitlement validation
-- Deterministic profile rule resolution
+- Deterministic profile assignment resolution from child table `assignments`
 - Separation of feature availability from profile entitlement
 """
 
@@ -47,155 +46,160 @@ def get_employee(user: str) -> dict | None:
 
 def resolve_profile(user: str) -> dict | None:
 	"""Resolve the highest-priority matching Mobile Access Profile for this user."""
-	# 1. Check if user is enabled
 	if not frappe.db.get_value("User", user, "enabled"):
 		return None
 
 	employee = get_employee(user)
-	rules = frappe.get_all(
-		"Mobile Profile Rule",
+	profiles = frappe.get_all(
+		"Mobile Access Profile",
 		filters={"enabled": 1},
-		fields=[
-			"name",
-			"priority",
-			"profile",
-			"match_type",
-			"user",
-			"employee",
-			"company",
-			"branch",
-			"department",
-			"designation",
-		],
-		order_by="priority asc, creation asc",
+		fields=["name", "priority"],
+		order_by="priority asc, name asc",
+	)
+	if not profiles:
+		return None
+
+	profile_priority = {p.name: cint(p.priority) for p in profiles}
+	assignments = frappe.get_all(
+		"Mobile Profile Assignment",
+		filters={"parent": ["in", list(profile_priority.keys())], "parenttype": "Mobile Access Profile"},
+		fields=["parent", "applies_to", "target", "idx"],
+		order_by="idx asc",
 	)
 
 	candidates = []
-	for rule in rules:
-		if _matches(rule, user, employee):
-			weight = MATCH_WEIGHT.get(rule.match_type, -1)
-			candidates.append((-weight, cint(rule.priority), rule.name, rule.profile))
+	for row in assignments:
+		if _matches_assignment(row, user, employee):
+			weight = MATCH_WEIGHT.get(row.applies_to, -1)
+			candidates.append((-weight, profile_priority.get(row.parent, 10), row.parent))
 
-	if candidates:
-		# Sorted by highest weight (-weight ascending), then priority ascending, then name
-		best_profile_name = sorted(candidates)[0][3]
-		doc = frappe.get_doc("Mobile Access Profile", best_profile_name)
-		return doc.as_dict() if cint(doc.enabled) else None
+	if not candidates:
+		return None
 
-	# Fallback to default enabled profile
-	default = frappe.get_all(
-		"Mobile Access Profile",
-		filters={"enabled": 1, "is_default": 1},
-		pluck="name",
-		limit_page_length=1,
-	)
-	if default:
-		return frappe.get_doc("Mobile Access Profile", default[0]).as_dict()
-
-	# Fallback to any enabled profile
-	any_enabled = frappe.get_all(
-		"Mobile Access Profile",
-		filters={"enabled": 1},
-		pluck="name",
-		limit_page_length=1,
-	)
-	if any_enabled:
-		return frappe.get_doc("Mobile Access Profile", any_enabled[0]).as_dict()
-
-	return None
+	best_profile_name = sorted(candidates)[0][2]
+	doc = frappe.get_doc("Mobile Access Profile", best_profile_name)
+	return doc.as_dict() if cint(doc.enabled) else None
 
 
-def _matches(rule: dict, user: str, employee: dict | None) -> bool:
-	match rule.match_type:
+def _matches_assignment(row: dict, user: str, employee: dict | None) -> bool:
+	applies_to = row.get("applies_to")
+	target = row.get("target")
+	match applies_to:
 		case "Everyone":
 			return True
 		case "User":
-			return rule.user == user
+			return target == user
 		case "Employee":
-			return bool(employee and rule.employee == employee.name)
+			return bool(employee and target == employee.get("name"))
 		case "Company":
-			return bool(employee and rule.company == employee.company)
+			return bool(employee and target == employee.get("company"))
 		case "Branch":
-			return bool(employee and rule.branch == employee.branch)
+			return bool(employee and target == employee.get("branch"))
 		case "Department":
-			return bool(employee and rule.department == employee.department)
+			return bool(employee and target == employee.get("department"))
 		case "Designation":
-			return bool(employee and rule.designation == employee.designation)
+			return bool(employee and target == employee.get("designation"))
 	return False
 
 
 def profile_features(profile: dict) -> list[dict]:
-	"""Return the list of features enabled for this profile."""
-	allowed = {
-		item.strip()
-		for item in (profile.get("allowed_features") or "").splitlines()
-		if item.strip()
-	}
+	"""Return the list of features enabled for this profile (including always_allowed core features)."""
+	prof_name = profile.get("name")
+	allowed_rows = profile.get("features")
+	if allowed_rows is None and prof_name:
+		allowed_keys = set(
+			frappe.get_all(
+				"Mobile Profile Feature",
+				filters={"parent": prof_name, "parenttype": "Mobile Access Profile"},
+				pluck="feature",
+			)
+		)
+	else:
+		allowed_keys = {
+			row.get("feature") if isinstance(row, dict) else getattr(row, "feature", None)
+			for row in (allowed_rows or [])
+		}
+		allowed_keys.discard(None)
+
 	features = frappe.get_all(
 		"Mobile Feature",
 		filters={"enabled": 1},
-		fields=["feature_key", "feature_name", "release_state"],
-		order_by="feature_name",
-	)
-	return [f for f in features if f.feature_key in allowed]
-
-
-def resolve_checkin_policy(employee: dict | None, profile: dict) -> dict | None:
-	"""Find the applicable check-in policy for this employee and profile."""
-	if not employee:
-		return None
-	filters = {"enabled": 1}
-	policies = frappe.get_all(
-		"Mobile Checkin Policy",
-		filters=filters,
 		fields=[
-			"name",
-			"policy_name",
-			"priority",
-			"employee",
-			"company",
-			"branch",
-			"department",
-			"profile",
-			"validation_mode",
-			"checkin_scope",
-			"require_reason",
-			"require_selfie",
-			"block_mock_location",
-			"max_gps_accuracy_meters",
-			"minimum_interval_minutes",
-			"allowed_clock_skew_minutes",
-			"allow_manual_log_type",
+			"feature_key",
+			"feature_name",
+			"label_en",
+			"label_ar",
+			"module_key",
+			"parent_feature",
+			"sort_order",
+			"icon",
+			"route_key",
+			"release_state",
+			"always_allowed",
+			"badge_source",
 		],
-		order_by="priority asc, creation asc",
+		order_by="sort_order asc, feature_key asc",
 	)
-	for row in policies:
-		if row.employee and row.employee != employee.get("name"):
-			continue
-		if row.company and row.company != employee.get("company"):
-			continue
-		if row.branch and row.branch != employee.get("branch"):
-			continue
-		if row.department and row.department != employee.get("department"):
-			continue
-		if row.profile and row.profile != profile.get("name"):
-			continue
-		return row
+	return [
+		f
+		for f in features
+		if cint(f.get("always_allowed")) or f.get("feature_key") in allowed_keys
+	]
 
-	default_name = profile.get("default_checkin_policy")
-	if default_name:
-		return frappe.get_doc("Mobile Checkin Policy", default_name).as_dict()
 
-	return None
+def get_checkin_policy(profile: dict | None) -> dict | None:
+	"""Build the check-in policy dictionary from Mobile Access Profile's Attendance section."""
+	if not profile:
+		return None
+
+	mode = profile.get("checkin_mode") or "GEOFENCE"
+	req_reason = bool(cint(profile.get("require_reason")) or mode == "ANYWHERE_WITH_REASON")
+	req_selfie = bool(cint(profile.get("require_selfie")))
+	max_acc = cint(profile.get("max_gps_accuracy_meters") or 50)
+	min_int = cint(profile.get("minimum_interval_minutes") or 1)
+
+	prof_name = profile.get("name")
+	loc_rows = profile.get("locations")
+	if loc_rows is None and prof_name:
+		locations = frappe.get_all(
+			"Mobile Profile Location",
+			filters={"parent": prof_name, "parenttype": "Mobile Access Profile"},
+			pluck="location",
+		)
+	else:
+		locations = [
+			row.get("location") if isinstance(row, dict) else getattr(row, "location", None)
+			for row in (loc_rows or [])
+		]
+		locations = [l for l in locations if l]
+
+	return {
+		"checkin_mode": mode,
+		"locations": locations,
+		"require_selfie": 1 if req_selfie else 0,
+		"requires_selfie": req_selfie,
+		"require_reason": 1 if req_reason else 0,
+		"requires_reason": req_reason,
+		"enforce_geofence": mode == "GEOFENCE",
+		"block_mock_location": cint(profile.get("block_mock_location", 1)),
+		"max_gps_accuracy_meters": max_acc,
+		"min_gps_accuracy_meters": max_acc,
+		"minimum_interval_minutes": min_int,
+		"cooldown_minutes": min_int,
+		"allow_manual_log_type": cint(profile.get("allow_manual_log_type", 0)),
+	}
+
+
+def resolve_checkin_policy(employee: dict | None, profile: dict | None) -> dict | None:
+	"""Public wrapper kept for backwards compatibility; returns profile's Attendance policy."""
+	return get_checkin_policy(profile)
 
 
 def get_user_roles_flags(user: str) -> dict[str, bool]:
 	"""Derive boolean role flags for the user."""
 	roles = set(frappe.get_roles(user))
 	return {
-		"is_manager": bool(
-			{"Projects Manager", "Leave Approver", "Expense Approver"} & roles
-		),
+		"is_manager": bool({"Projects Manager", "Leave Approver", "Expense Approver"} & roles),
 		"is_hr": bool({"HR Manager", "HR User"} & roles),
 		"is_accounts": bool({"Accounts Manager", "Accounts User"} & roles),
 		"is_sales": bool({"Sales Manager", "Sales User"} & roles),
@@ -208,92 +212,85 @@ def bootstrap(user: str) -> dict:
 	"""Construct the complete, authoritative Bootstrap payload for the client."""
 	profile = resolve_profile(user)
 	if not profile:
-		return {"access_granted": False, "reason": "NO_ACCESS_PROFILE"}
+		return {"access_granted": False, "reason": "NO_PROFILE"}
 
 	settings = frappe.get_single("Primers Mobile Settings")
 	employee = get_employee(user)
 	entitled_features = profile_features(profile)
 	entitled_keys = {f.feature_key for f in entitled_features}
 
-	# Feature availability map: only include features the profile is entitled to
 	all_features = frappe.get_all(
 		"Mobile Feature",
 		filters={"enabled": 1},
-		fields=["feature_key", "release_state"],
+		fields=[
+			"feature_key",
+			"feature_name",
+			"label_en",
+			"label_ar",
+			"module_key",
+			"parent_feature",
+			"sort_order",
+			"icon",
+			"route_key",
+			"release_state",
+			"always_allowed",
+			"badge_source",
+		],
+		order_by="sort_order asc, feature_key asc",
 	)
+
 	feature_availability = {
 		f.feature_key: f.release_state
 		for f in all_features
 		if f.feature_key in entitled_keys
 	}
 
-	# Menu items
-	all_menu_items = frappe.get_all(
-		"Mobile App Menu Item",
-		filters={"enabled": 1},
-		fields=[
-			"menu_key",
-			"parent_menu_item",
-			"module_key",
-			"label_ar",
-			"label_en",
-			"icon",
-			"route_key",
-			"release_state",
-			"required_feature",
-			"sort_order",
-			"badge_source",
-		],
-		order_by="sort_order asc",
-	)
 	menu = []
-	for item in all_menu_items:
-		# If required_feature is set, user must be entitled to it
-		if item.required_feature and item.required_feature not in entitled_keys:
-			continue
+	for item in all_features:
 		if item.release_state == "HIDDEN":
 			continue
+		is_visible = (
+			cint(item.always_allowed)
+			or item.release_state == "COMING_SOON"
+			or item.feature_key in entitled_keys
+		)
+		if not is_visible:
+			continue
+		badge = item.badge_source if item.badge_source not in (None, "", "none") else None
 		menu.append(
 			{
-				"key": item.menu_key,
-				"parent_key": item.parent_menu_item,
-				"module": item.module_key,
-				"label_ar": item.label_ar,
-				"label_en": item.label_en,
-				"icon": item.icon,
-				"route_key": item.route_key,
+				"key": item.feature_key,
+				"parent_key": item.parent_feature,
+				"module": item.module_key or "hr",
+				"label_ar": item.label_ar or item.label_en or item.feature_name or item.feature_key,
+				"label_en": item.label_en or item.feature_name or item.feature_key,
+				"icon": item.icon or "circle",
+				"route_key": item.route_key or item.feature_key,
 				"availability": item.release_state,
 				"sort_order": cint(item.sort_order),
-				"badge_source": item.badge_source,
+				"badge_source": badge,
 			}
 		)
 
-	# Modules
 	modules = sorted(list({item["module"] for item in menu if item["module"] != "common"}))
+	checkin_policy = get_checkin_policy(profile)
 
-	# Policy
-	checkin_policy = resolve_checkin_policy(employee, profile)
-
-	# Notification prefs & categories
 	from primer_mobile.notifications.service import get_notification_prefs
 
 	prefs = get_notification_prefs(user)
 
-	# Doc configs (read-only schemas)
 	doc_configs = frappe.get_all(
 		"Mobile Doc Config",
 		filters={"enabled": 1, "release_state": ["!=", "HIDDEN"]},
 		fields=["config_key", "module_key", "label_ar", "label_en", "icon"],
 	)
 
-	# KPIs
 	kpis = frappe.get_all(
 		"Mobile KPI",
 		filters={"enabled": 1, "release_state": ["!=", "HIDDEN"]},
 		fields=["kpi_key", "module_key", "label_ar", "label_en"],
 	)
 
-	# Approval sources
 	approval_sources = frappe.get_all(
 		"Mobile Approval Source",
 		filters={"enabled": 1, "release_state": "AVAILABLE"},
@@ -304,12 +301,11 @@ def bootstrap(user: str) -> dict:
 			"doctype": src.doctype_target,
 			"label_ar": src.label_ar,
 			"label_en": src.label_en,
-			"mode": src.mode.lower(),
+			"mode": (src.mode or "auto").lower(),
 		}
 		for src in approval_sources
 	]
 
-	# User brief
 	user_doc = frappe.get_doc("User", user)
 	roles_flags = get_user_roles_flags(user)
 
@@ -346,8 +342,8 @@ def bootstrap(user: str) -> dict:
 		"menu": menu,
 		"checkin_policy": checkin_policy,
 		"lock": {
-			"required": True,
-			"timeout_min": cint(profile.get("app_lock_timeout_minutes") or 5),
+			"required": cint(profile.get("app_lock_timeout_minutes") or 0) > 0,
+			"timeout_min": cint(profile.get("app_lock_timeout_minutes") or 0),
 			"max_timeout_min": 30,
 		},
 		"ui": {
@@ -365,7 +361,7 @@ def bootstrap(user: str) -> dict:
 		"branding": {
 			"name": settings.app_display_name or "Primers Mobile",
 			"logo_url": None,
-			"accent_color": settings.accent_color or "#1e88e5",
+			"accent_color": settings.accent_color or "#00BFFF",
 		},
 		"firebase": {
 			"project_id": getattr(settings, "firebase_project_id", None),

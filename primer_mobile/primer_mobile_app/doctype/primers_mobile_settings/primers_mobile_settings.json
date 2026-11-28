@@ -1,213 +1,327 @@
 {
  "actions": [],
  "doctype": "DocType",
- "issingle": 1,
- "module": "Primer Mobile App",
- "name": "Primers Mobile Settings",
+ "engine": "InnoDB",
  "field_order": [
+  "section_general",
   "enabled",
   "maintenance_mode",
-  "maintenance_message_en",
+  "column_break_gen",
   "maintenance_message_ar",
-  "api_version",
-  "config_version",
+  "maintenance_message_en",
+  "section_version",
   "min_version_code",
   "latest_version_code",
+  "column_break_ver",
   "latest_version_name",
   "force_update",
+  "api_version",
+  "config_version",
+  "section_security",
   "access_token_ttl_minutes",
   "refresh_token_ttl_days",
+  "column_break_sec",
   "max_active_devices_per_user",
-  "company_name",
-  "app_display_name",
-  "accent_color",
-  "support_email",
-  "support_phone",
-  "fcm_transport",
+  "session_epoch",
+  "section_push",
   "firebase_project_id",
   "firebase_app_id",
-  "firebase_api_key",
   "firebase_sender_id",
+  "column_break_push",
+  "firebase_api_key",
   "firebase_service_account",
+  "fcm_transport",
+  "section_branding",
+  "app_display_name",
+  "accent_color",
+  "company_name",
+  "column_break_brand",
+  "support_email",
+  "support_phone",
+  "section_retention",
+  "log_retention_days",
+  "column_break_ret",
   "default_salary_visibility",
-  "payslip_pdf_enabled",
-  "retention_days_sessions",
-  "retention_days_checkin_attempts"
+  "payslip_pdf_enabled"
  ],
  "fields": [
   {
+   "fieldname": "section_general",
+   "fieldtype": "Section Break",
+   "label": "General"
+  },
+  {
+   "default": "1",
+   "description": "تشغيل أو إيقاف وصول تطبيق الموبايل لجميع المستخدمين",
    "fieldname": "enabled",
-   "label": "Enabled",
    "fieldtype": "Check",
-   "default": "0"
+   "label": "Enabled"
   },
   {
+   "default": "0",
+   "description": "تفعيل وضع الصيانة لعرض رسالة التوقف ومنع الطلبات مؤقتاً",
    "fieldname": "maintenance_mode",
-   "label": "Maintenance Mode",
    "fieldtype": "Check",
-   "default": "0"
+   "label": "Maintenance Mode"
   },
   {
-   "fieldname": "maintenance_message_en",
-   "label": "Maintenance Message (English)",
-   "fieldtype": "Small Text"
+   "fieldname": "column_break_gen",
+   "fieldtype": "Column Break"
   },
   {
+   "depends_on": "eval:doc.maintenance_mode",
+   "description": "الرسالة العربية الظاهرة للموظف عند تفعيل وضع الصيانة",
    "fieldname": "maintenance_message_ar",
-   "label": "Maintenance Message (Arabic)",
-   "fieldtype": "Small Text"
+   "fieldtype": "Small Text",
+   "label": "Maintenance Message (Arabic)"
   },
   {
-   "fieldname": "api_version",
-   "label": "API Version",
-   "fieldtype": "Int",
+   "depends_on": "eval:doc.maintenance_mode",
+   "description": "الرسالة الإنجليزية الظاهرة للموظف عند تفعيل وضع الصيانة",
+   "fieldname": "maintenance_message_en",
+   "fieldtype": "Small Text",
+   "label": "Maintenance Message (English)"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_version",
+   "fieldtype": "Section Break",
+   "label": "App Version"
+  },
+  {
    "default": "1",
-   "read_only": 1
-  },
-  {
-   "fieldname": "config_version",
-   "label": "Configuration Version",
-   "fieldtype": "Int",
-   "default": "1",
-   "read_only": 1
-  },
-  {
+   "description": "أقل رقم إصدار مسموح به لتشغيل التطبيق",
    "fieldname": "min_version_code",
-   "label": "Minimum Version Code",
    "fieldtype": "Int",
-   "default": "1"
+   "label": "Minimum Version Code"
   },
   {
+   "description": "أحدث رقم إصدار متاح في المتجر",
    "fieldname": "latest_version_code",
-   "label": "Latest Version Code",
-   "fieldtype": "Int"
+   "fieldtype": "Int",
+   "label": "Latest Version Code"
   },
   {
+   "fieldname": "column_break_ver",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "اسم أحدث إصدار متاح للعرض (مثل 1.0.5)",
    "fieldname": "latest_version_name",
-   "label": "Latest Version Name",
-   "fieldtype": "Data"
+   "fieldtype": "Data",
+   "label": "Latest Version Name"
   },
   {
+   "default": "0",
+   "description": "إجبار المستخدمين على التحديث إذا كان إصدارهم أقدم",
    "fieldname": "force_update",
-   "label": "Force Update",
    "fieldtype": "Check",
-   "default": "0"
+   "label": "Force Update"
   },
   {
+   "default": "1",
+   "description": "رقم إصدار واجهة البرمجة (للقراءة فقط)",
+   "fieldname": "api_version",
+   "fieldtype": "Int",
+   "label": "API Version",
+   "read_only": 1
+  },
+  {
+   "default": "1",
+   "description": "يزيد تلقائياً عند تغيير أي إعداد لتحديث التطبيق",
+   "fieldname": "config_version",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Configuration Version",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_security",
+   "fieldtype": "Section Break",
+   "label": "Sessions & Security"
+  },
+  {
+   "default": "60",
+   "description": "مدة صلاحية رمز الدخول المؤقت بالدقائق (يُجدد تلقائياً)",
    "fieldname": "access_token_ttl_minutes",
-   "label": "Access Token TTL (Minutes)",
    "fieldtype": "Int",
-   "default": "30"
+   "label": "Access Token TTL (Minutes)"
   },
   {
+   "default": "0",
+   "description": "مدة انتهاء الجلسة بالأيام (0 = تبقى نشطة ولا تنتهي تلقائياً)",
    "fieldname": "refresh_token_ttl_days",
-   "label": "Refresh Token TTL (Days, 0 = No Expiry)",
    "fieldtype": "Int",
-   "default": "0"
+   "label": "Refresh Token TTL (Days, 0 = Never)"
   },
   {
+   "fieldname": "column_break_sec",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "2",
+   "description": "الحد الأقصى للأجهزة النشطة لكل موظف (يلغى الأقدم تلقائياً)",
    "fieldname": "max_active_devices_per_user",
-   "label": "Maximum Active Devices Per User",
    "fieldtype": "Int",
-   "default": "3"
+   "label": "Maximum Active Devices Per User"
   },
   {
+   "default": "1",
+   "description": "رقم دورة الجلسات العام؛ زيادته تجبر الجميع على إعادة الدخول",
+   "fieldname": "session_epoch",
+   "fieldtype": "Int",
+   "label": "Session Epoch",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_push",
+   "fieldtype": "Section Break",
+   "label": "Push Notifications (Firebase)"
+  },
+  {
+   "description": "معرف مشروع Firebase لإرسال الإشعارات الفورية",
+   "fieldname": "firebase_project_id",
+   "fieldtype": "Data",
+   "label": "Firebase Project ID"
+  },
+  {
+   "description": "معرف تطبيق Firebase (App ID) المربوط بالتطبيق",
+   "fieldname": "firebase_app_id",
+   "fieldtype": "Data",
+   "label": "Firebase App ID"
+  },
+  {
+   "description": "رقم المرسل في Firebase (Sender ID)",
+   "fieldname": "firebase_sender_id",
+   "fieldtype": "Data",
+   "label": "Firebase Sender ID"
+  },
+  {
+   "fieldname": "column_break_push",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "مفتاح واجهة برمجة Firebase (API Key)",
+   "fieldname": "firebase_api_key",
+   "fieldtype": "Data",
+   "label": "Firebase API Key"
+  },
+  {
+   "description": "ملف JSON لحساب خدمة Firebase (يُحفظ مشفراً)",
+   "fieldname": "firebase_service_account",
+   "fieldtype": "Password",
+   "label": "Firebase Service Account JSON"
+  },
+  {
+   "default": "DIRECT",
+   "description": "طريقة توصيل إشعارات Firebase (مباشر افتراضياً)",
+   "fieldname": "fcm_transport",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "FCM Transport",
+   "options": "DIRECT\nRELAY"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_branding",
+   "fieldtype": "Section Break",
+   "label": "Branding & Support"
+  },
+  {
+   "default": "Primers Mobile",
+   "description": "الاسم الظاهر للتطبيق داخل شاشات الهاتف",
+   "fieldname": "app_display_name",
+   "fieldtype": "Data",
+   "label": "App Display Name"
+  },
+  {
+   "default": "#00BFFF",
+   "description": "اللون الأساسي المميز لواجهة التطبيق",
+   "fieldname": "accent_color",
+   "fieldtype": "Color",
+   "label": "Accent Color"
+  },
+  {
+   "description": "الشركة الافتراضية المرتبطة بالتطبيق",
    "fieldname": "company_name",
-   "label": "Company Name",
    "fieldtype": "Link",
+   "label": "Company",
    "options": "Company"
   },
   {
-   "fieldname": "app_display_name",
-   "label": "App Display Name",
-   "fieldtype": "Data",
-   "default": "Primers Mobile"
+   "fieldname": "column_break_brand",
+   "fieldtype": "Column Break"
   },
   {
-   "fieldname": "accent_color",
-   "label": "Accent Color",
-   "fieldtype": "Data"
-  },
-  {
+   "description": "البريد الإلكتروني للدعم الفني الظاهر للموظفين",
    "fieldname": "support_email",
-   "label": "Support Email",
    "fieldtype": "Data",
+   "label": "Support Email",
    "options": "Email"
   },
   {
+   "description": "رقم هاتف الدعم الفني أو الموارد البشرية",
    "fieldname": "support_phone",
-   "label": "Support Phone",
-   "fieldtype": "Data"
+   "fieldtype": "Data",
+   "label": "Support Phone"
   },
   {
-   "fieldname": "fcm_transport",
-   "label": "FCM Transport",
-   "fieldtype": "Select",
-   "options": "DIRECT\nRELAY",
-   "default": "DIRECT"
+   "collapsible": 1,
+   "fieldname": "section_retention",
+   "fieldtype": "Section Break",
+   "label": "Data Retention & Defaults"
   },
   {
-   "fieldname": "firebase_project_id",
-   "label": "Firebase Project ID",
-   "fieldtype": "Data"
+   "default": "90",
+   "description": "عدد أيام الاحتفاظ بمحاولات الحضور وسجلات الإشعارات قبل الحذف",
+   "fieldname": "log_retention_days",
+   "fieldtype": "Int",
+   "label": "Log Retention Days"
   },
   {
-   "fieldname": "firebase_app_id",
-   "label": "Firebase App ID",
-   "fieldtype": "Data"
+   "fieldname": "column_break_ret",
+   "fieldtype": "Column Break"
   },
   {
-   "fieldname": "firebase_api_key",
-   "label": "Firebase API Key",
-   "fieldtype": "Data"
-  },
-  {
-   "fieldname": "firebase_sender_id",
-   "label": "Firebase Sender ID",
-   "fieldtype": "Data"
-  },
-  {
-   "fieldname": "firebase_service_account",
-   "label": "Firebase Service Account",
-   "fieldtype": "Password"
-  },
-  {
+   "default": "0",
+   "description": "الإعداد الافتراضي لإظهار قيم الرواتب ما لم يحدد ملف الصلاحيات خلاف ذلك",
    "fieldname": "default_salary_visibility",
-   "label": "Default Salary Visibility",
    "fieldtype": "Check",
-   "default": "0"
+   "hidden": 1,
+   "label": "Default Salary Visibility"
   },
   {
+   "default": "0",
+   "description": "السماح بتحميل قسيمة الراتب PDF افتراضياً",
    "fieldname": "payslip_pdf_enabled",
-   "label": "Payslip PDF Enabled",
    "fieldtype": "Check",
-   "default": "0"
-  },
-  {
-   "fieldname": "retention_days_sessions",
-   "label": "Session Retention Days",
-   "fieldtype": "Int",
-   "default": "90"
-  },
-  {
-   "fieldname": "retention_days_checkin_attempts",
-   "label": "Check-in Attempt Retention Days",
-   "fieldtype": "Int",
-   "default": "90"
+   "hidden": 1,
+   "label": "Payslip PDF Enabled"
   }
  ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-28 15:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Primers Mobile Settings",
+ "owner": "Administrator",
  "permissions": [
   {
-   "role": "System Manager",
-   "read": 1,
-   "write": 1,
    "create": 1,
-   "delete": 1
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
   },
   {
-   "role": "Mobile Admin",
    "read": 1,
+   "role": "Mobile Admin",
    "write": 1
   }
- ]
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
 }

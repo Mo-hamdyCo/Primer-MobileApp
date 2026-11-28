@@ -153,56 +153,45 @@ def _user_has_enabled(user: str, category) -> bool:
 	"""Returns True if the user has this category enabled (or category is mandatory)."""
 	if cint(category.mandatory):
 		return True
-	pref = frappe.db.get_value(
-		"Mobile Notification Preference",
-		{"user": user, "category": category.name},
+	override = frappe.db.get_value(
+		"Mobile User Category Pref",
+		{"parent": user, "parenttype": "Mobile User Settings", "category": category.name},
 		"enabled",
-		as_dict=False,
 	)
-	if pref is None:
-		# No explicit preference → use the category default
+	if override is None:
 		return bool(cint(category.default_enabled))
-	return bool(cint(pref))
+	return bool(cint(override))
 
 
 def _in_quiet_hours(user: str, device_name: str) -> bool:
 	"""Returns True if the current server time falls within the user's quiet hours."""
-	# Collect all active quiet-hours preferences for this user
-	prefs = frappe.get_all(
-		"Mobile Notification Preference",
-		filters={"user": user, "quiet_hours_enabled": 1},
-		fields=["quiet_hours_start", "quiet_hours_end", "timezone"],
+	pref = frappe.db.get_value(
+		"Mobile User Settings",
+		user,
+		["quiet_hours_enabled", "quiet_hours_start", "quiet_hours_end", "timezone"],
+		as_dict=True,
 	)
-	if not prefs:
+	if not pref or not cint(pref.quiet_hours_enabled) or not pref.quiet_hours_start or not pref.quiet_hours_end:
 		return False
 
 	now_utc = now_datetime()
-	for pref in prefs:
-		if not pref.quiet_hours_start or not pref.quiet_hours_end:
-			continue
-		# Use user's timezone if set, else site timezone
-		tz_name = pref.timezone or get_system_timezone()
-		try:
-			import pytz
+	tz_name = pref.timezone or get_system_timezone()
+	try:
+		import pytz
 
-			tz = pytz.timezone(tz_name)
-			local_now = now_utc.astimezone(tz)
-		except Exception:
-			local_now = now_utc
+		tz = pytz.timezone(tz_name)
+		local_now = now_utc.astimezone(tz)
+	except Exception:
+		local_now = now_utc
 
-		current_time = local_now.time().replace(second=0, microsecond=0)
-		start = _parse_time(pref.quiet_hours_start)
-		end = _parse_time(pref.quiet_hours_end)
-		if start is None or end is None:
-			continue
-		# Handle midnight-crossing intervals (e.g. 22:00 → 07:00)
-		if start <= end:
-			if start <= current_time <= end:
-				return True
-		else:  # crosses midnight
-			if current_time >= start or current_time <= end:
-				return True
-	return False
+	current_time = local_now.time().replace(second=0, microsecond=0)
+	start = _parse_time(pref.quiet_hours_start)
+	end = _parse_time(pref.quiet_hours_end)
+	if start is None or end is None:
+		return False
+	if start <= end:
+		return start <= current_time <= end
+	return current_time >= start or current_time <= end
 
 
 def _parse_time(value) -> time | None:

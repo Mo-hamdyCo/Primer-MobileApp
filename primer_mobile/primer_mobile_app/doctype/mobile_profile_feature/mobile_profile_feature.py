@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class MobileSession(Document):
+class MobileProfileFeature(Document):
 	pass

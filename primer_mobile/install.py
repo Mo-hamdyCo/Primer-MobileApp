@@ -1,4 +1,4 @@
-"""Idempotent installation and migration helpers for Primers Mobile."""
+"""Idempotent installation, seed, and custom field helpers for Primers Mobile."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ CATEGORIES = [
 		"importance": "high",
 		"bypass_quiet_hours": 0,
 		"action_set": "approve_reject",
-		"description": "Requests waiting for your action (e.g. Leave, Expense, Shift approvals).",
+		"description": "الطلبات التي تنتظر موافقتك مثل الإجازات والمصاريف والورديات.",
 	},
 	{
 		"category_key": "leave_status",
@@ -34,7 +34,7 @@ CATEGORIES = [
 		"importance": "default",
 		"bypass_quiet_hours": 0,
 		"action_set": "none",
-		"description": "Updates when your leave application is approved, rejected, or cancelled.",
+		"description": "تحديثات الموافقة أو الرفض أو الإلغاء لطلبات إجازاتك.",
 	},
 	{
 		"category_key": "payroll",
@@ -48,7 +48,7 @@ CATEGORIES = [
 		"importance": "default",
 		"bypass_quiet_hours": 0,
 		"action_set": "none",
-		"description": "Alerts when your salary slip is processed and available for viewing.",
+		"description": "إشعارات عند صدور قسيمة الراتب الشهرية.",
 	},
 	{
 		"category_key": "attendance_reminder",
@@ -62,7 +62,7 @@ CATEGORIES = [
 		"importance": "high",
 		"bypass_quiet_hours": 0,
 		"action_set": "none",
-		"description": "Shift check-in and check-out reminders.",
+		"description": "تذكيرات مواعيد بداية ونهاية الوردية.",
 	},
 	{
 		"category_key": "attendance_alert",
@@ -76,7 +76,7 @@ CATEGORIES = [
 		"importance": "default",
 		"bypass_quiet_hours": 0,
 		"action_set": "none",
-		"description": "Alerts about missing logs, late entries, or attendance discrepancies.",
+		"description": "تنبيهات التأخير أو السجلات الناقصة.",
 	},
 	{
 		"category_key": "announcements",
@@ -90,7 +90,7 @@ CATEGORIES = [
 		"importance": "default",
 		"bypass_quiet_hours": 0,
 		"action_set": "none",
-		"description": "Broad company announcements and general updates.",
+		"description": "الإعلانات والتعميمات العامة من الإدارة.",
 	},
 	{
 		"category_key": "system",
@@ -104,7 +104,7 @@ CATEGORIES = [
 		"importance": "default",
 		"bypass_quiet_hours": 0,
 		"action_set": "none",
-		"description": "Mandatory administrative and operational system notifications.",
+		"description": "إشعارات النظام الإدارية الإلزامية.",
 	},
 	{
 		"category_key": "security",
@@ -118,7 +118,7 @@ CATEGORIES = [
 		"importance": "high",
 		"bypass_quiet_hours": 1,
 		"action_set": "none",
-		"description": "Immediate alerts for session revocation, new device login, or suspicious activity.",
+		"description": "تنبيهات فورية عند إنهاء الجلسة أو تسجيل الدخول من جهاز آخر.",
 	},
 	{
 		"category_key": "config",
@@ -132,29 +132,14 @@ CATEGORIES = [
 		"importance": "low",
 		"bypass_quiet_hours": 1,
 		"action_set": "none",
-		"description": "Silent background sync pushes when mobile settings or menus change.",
+		"description": "إشعارات المزامنة الصامتة عند تعديل الإعدادات.",
 	},
 ]
 
-FEATURES = [
-	("checkin", "Check-in", "AVAILABLE"),
-	("attendance", "Attendance", "AVAILABLE"),
-	("leave", "Leave", "AVAILABLE"),
-	("holidays", "Holidays", "AVAILABLE"),
-	("payslip", "Payslip", "AVAILABLE"),
-	("approvals", "Approvals", "AVAILABLE"),
-	("expense_claims", "Expense Claims", "COMING_SOON"),
-	("shift_requests", "Shift Requests", "COMING_SOON"),
-	("attendance_requests", "Attendance Requests", "COMING_SOON"),
-	("accounts", "Accounts", "COMING_SOON"),
-	("sales", "Sales", "COMING_SOON"),
-	("purchase", "Purchase", "COMING_SOON"),
-	("stock", "Stock", "COMING_SOON"),
-]
-
-MENU_ITEMS = [
+UNIFIED_FEATURES = [
 	{
-		"menu_key": "home",
+		"feature_key": "home",
+		"feature_name": "Home",
 		"label_en": "Home",
 		"label_ar": "الرئيسية",
 		"route_key": "home",
@@ -162,65 +147,90 @@ MENU_ITEMS = [
 		"sort_order": 1,
 		"release_state": "AVAILABLE",
 		"icon": "home",
+		"always_allowed": 1,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "hr_checkin",
+		"feature_key": "checkin",
+		"feature_name": "Check-in",
 		"label_en": "Check-in",
 		"label_ar": "تسجيل الحضور",
 		"route_key": "hr_checkin",
 		"module_key": "hr",
-		"required_feature": "checkin",
 		"sort_order": 10,
 		"release_state": "AVAILABLE",
 		"icon": "checkin",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "hr_attendance",
+		"feature_key": "attendance",
+		"feature_name": "Attendance",
 		"label_en": "Attendance",
 		"label_ar": "سجل الحضور",
 		"route_key": "hr_attendance",
 		"module_key": "hr",
-		"required_feature": "attendance",
 		"sort_order": 20,
 		"release_state": "AVAILABLE",
 		"icon": "calendar",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "hr_leave",
+		"feature_key": "leave",
+		"feature_name": "Leave",
 		"label_en": "Leave Applications",
 		"label_ar": "طلبات الإجازة",
 		"route_key": "hr_leave",
 		"module_key": "hr",
-		"required_feature": "leave",
 		"sort_order": 30,
 		"release_state": "AVAILABLE",
 		"icon": "leave",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "hr_payslips",
+		"feature_key": "holidays",
+		"feature_name": "Holidays",
+		"label_en": "Holidays",
+		"label_ar": "العطلات الرسمية",
+		"route_key": "hr_attendance",
+		"module_key": "hr",
+		"sort_order": 35,
+		"release_state": "AVAILABLE",
+		"icon": "calendar",
+		"always_allowed": 0,
+		"badge_source": "none",
+	},
+	{
+		"feature_key": "payslip",
+		"feature_name": "Payslip",
 		"label_en": "Payslips",
 		"label_ar": "قسائم الراتب",
 		"route_key": "hr_payslips",
 		"module_key": "hr",
-		"required_feature": "payslip",
 		"sort_order": 40,
 		"release_state": "AVAILABLE",
 		"icon": "payslip",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "approvals",
+		"feature_key": "approvals",
+		"feature_name": "Approvals",
 		"label_en": "Approvals",
 		"label_ar": "الموافقات والطلبات",
 		"route_key": "approvals",
 		"module_key": "hr",
-		"required_feature": "approvals",
 		"sort_order": 50,
 		"release_state": "AVAILABLE",
 		"icon": "approvals",
+		"always_allowed": 0,
 		"badge_source": "pending_approvals_count",
 	},
 	{
-		"menu_key": "notifications",
+		"feature_key": "notifications",
+		"feature_name": "Notifications",
 		"label_en": "Notifications",
 		"label_ar": "صندوق الإشعارات",
 		"route_key": "notifications",
@@ -228,84 +238,99 @@ MENU_ITEMS = [
 		"sort_order": 60,
 		"release_state": "AVAILABLE",
 		"icon": "notifications",
+		"always_allowed": 1,
 		"badge_source": "unread_count",
 	},
 	{
-		"menu_key": "expense_claims",
+		"feature_key": "expense_claims",
+		"feature_name": "Expense Claims",
 		"label_en": "Expense Claims",
 		"label_ar": "مطالبات المصاريف",
 		"route_key": "expense_claims",
 		"module_key": "hr",
-		"required_feature": "expense_claims",
 		"sort_order": 70,
 		"release_state": "COMING_SOON",
 		"icon": "expense",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "shift_requests",
+		"feature_key": "shift_requests",
+		"feature_name": "Shift Requests",
 		"label_en": "Shift Requests",
 		"label_ar": "طلبات تغيير الورديات",
 		"route_key": "shift_requests",
 		"module_key": "hr",
-		"required_feature": "shift_requests",
 		"sort_order": 80,
 		"release_state": "COMING_SOON",
 		"icon": "shift",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "attendance_requests",
+		"feature_key": "attendance_requests",
+		"feature_name": "Attendance Requests",
 		"label_en": "Attendance Requests",
 		"label_ar": "طلبات تصحيح الحضور",
 		"route_key": "attendance_requests",
 		"module_key": "hr",
-		"required_feature": "attendance_requests",
 		"sort_order": 90,
 		"release_state": "COMING_SOON",
 		"icon": "correction",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "accounts_kpis",
+		"feature_key": "accounts",
+		"feature_name": "Accounts",
 		"label_en": "Accounts & Finance",
 		"label_ar": "الحسابات المالية",
 		"route_key": "accounts_kpis",
 		"module_key": "accounts",
-		"required_feature": "accounts",
 		"sort_order": 100,
 		"release_state": "COMING_SOON",
 		"icon": "accounts",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "sales_docs",
+		"feature_key": "sales",
+		"feature_name": "Sales",
 		"label_en": "Sales",
 		"label_ar": "المبيعات",
 		"route_key": "sales_docs",
 		"module_key": "sales",
-		"required_feature": "sales",
 		"sort_order": 110,
 		"release_state": "COMING_SOON",
 		"icon": "sales",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "purchase_docs",
+		"feature_key": "purchase",
+		"feature_name": "Purchase",
 		"label_en": "Purchases",
 		"label_ar": "المشتريات",
 		"route_key": "purchase_docs",
 		"module_key": "purchase",
-		"required_feature": "purchase",
 		"sort_order": 120,
 		"release_state": "COMING_SOON",
 		"icon": "purchase",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 	{
-		"menu_key": "stock_lookup",
+		"feature_key": "stock",
+		"feature_name": "Stock",
 		"label_en": "Inventory & Stock",
 		"label_ar": "المخزون والمستودعات",
 		"route_key": "stock_lookup",
 		"module_key": "stock",
-		"required_feature": "stock",
 		"sort_order": 130,
 		"release_state": "COMING_SOON",
 		"icon": "stock",
+		"always_allowed": 0,
+		"badge_source": "none",
 	},
 ]
 
@@ -354,6 +379,7 @@ APPROVAL_SOURCES = [
 
 def after_install() -> None:
 	bootstrap()
+	create_default_configuration()
 	setup_custom_fields()
 
 
@@ -363,72 +389,99 @@ def after_migrate() -> None:
 
 
 def bootstrap() -> None:
-	"""Create only app-owned defaults; safe to call from install and migrate."""
-	# 1. Role
+	"""Create app-owned roles, feature catalog, categories, and approval sources idempotently."""
 	if not frappe.db.exists("Role", ROLE):
-		frappe.get_doc({"doctype": "Role", "role_name": ROLE, "desk_access": 1}).insert(
-			ignore_permissions=True
-		)
+		frappe.get_doc({"doctype": "Role", "role_name": ROLE, "desk_access": 1}).insert(ignore_permissions=True)
 
-	# 2. Singles defaults
 	if not frappe.db.exists("Singles", {"doctype": "Primers Mobile Settings", "field": "api_version"}):
 		frappe.db.set_single_value("Primers Mobile Settings", "api_version", 1)
 		frappe.db.set_single_value("Primers Mobile Settings", "config_version", 1)
+		frappe.db.set_single_value("Primers Mobile Settings", "session_epoch", 1)
 
-	# 3. Features
-	for feature, label, state in FEATURES:
-		if not frappe.db.exists("Mobile Feature", feature):
-			frappe.get_doc(
-				{
-					"doctype": "Mobile Feature",
-					"feature_key": feature,
-					"feature_name": label,
-					"release_state": state,
-					"enabled": 1,
-				}
-			).insert(ignore_permissions=True)
+	for feat in UNIFIED_FEATURES:
+		key = feat["feature_key"]
+		if not frappe.db.exists("Mobile Feature", key):
+			frappe.get_doc({"doctype": "Mobile Feature", "enabled": 1, **feat}).insert(ignore_permissions=True)
+		else:
+			updates = {}
+			for field in ("label_en", "label_ar", "module_key", "route_key", "icon", "sort_order", "badge_source"):
+				val = frappe.db.get_value("Mobile Feature", key, field)
+				if val is None or val == "":
+					updates[field] = feat[field]
+			if updates:
+				frappe.db.set_value("Mobile Feature", key, updates, update_modified=False)
 
-	# 4. Notification Categories (idempotent insert or update missing bilingual fields)
 	for cat in CATEGORIES:
 		key = cat["category_key"]
 		if not frappe.db.exists("Mobile Notification Category", key):
-			frappe.get_doc({"doctype": "Mobile Notification Category", **cat}).insert(
-				ignore_permissions=True
-			)
+			frappe.get_doc({"doctype": "Mobile Notification Category", **cat}).insert(ignore_permissions=True)
 		else:
-			# Update fields if empty
 			update_dict = {}
-			for field in [
-				"label_en",
-				"label_ar",
-				"importance",
-				"bypass_quiet_hours",
-				"action_set",
-				"user_configurable",
-			]:
+			for field in ("label_en", "label_ar", "importance", "bypass_quiet_hours", "action_set", "user_configurable"):
 				val = frappe.db.get_value("Mobile Notification Category", key, field)
 				if val is None or val == "":
 					update_dict[field] = cat[field]
 			if update_dict:
-				frappe.db.set_value(
-					"Mobile Notification Category", key, update_dict, update_modified=False
-				)
+				frappe.db.set_value("Mobile Notification Category", key, update_dict, update_modified=False)
 
-	# 5. Mobile App Menu Items
-	for item in MENU_ITEMS:
-		key = item["menu_key"]
-		if not frappe.db.exists("Mobile App Menu Item", key):
-			frappe.get_doc({"doctype": "Mobile App Menu Item", **item}).insert(
-				ignore_permissions=True
-			)
-
-	# 6. Mobile Approval Sources
 	for src in APPROVAL_SOURCES:
 		dt = src["doctype_target"]
 		if not frappe.db.exists("Mobile Approval Source", dt):
-			frappe.get_doc({"doctype": "Mobile Approval Source", **src}).insert(
-				ignore_permissions=True
-			)
+			frappe.get_doc({"doctype": "Mobile Approval Source", **src}).insert(ignore_permissions=True)
+
+
+def create_default_configuration() -> dict:
+	"""Idempotently seed catalog, categories, settings defaults, and 'All Employees' profile."""
+	bootstrap()
+
+	settings = frappe.get_single("Primers Mobile Settings")
+	if not settings.enabled:
+		settings.enabled = 1
+	if not settings.session_epoch:
+		settings.session_epoch = 1
+	if not settings.access_token_ttl_minutes:
+		settings.access_token_ttl_minutes = 60
+	if settings.refresh_token_ttl_days is None:
+		settings.refresh_token_ttl_days = 0
+	if not settings.max_active_devices_per_user:
+		settings.max_active_devices_per_user = 2
+	if not settings.log_retention_days:
+		settings.log_retention_days = 90
+	settings.save(ignore_permissions=True)
+
+	created_profile = False
+	if not frappe.db.exists("Mobile Access Profile", "All Employees"):
+		available_keys = frappe.get_all(
+			"Mobile Feature",
+			filters={"enabled": 1, "release_state": "AVAILABLE", "always_allowed": 0},
+			pluck="feature_key",
+		)
+		doc = frappe.get_doc(
+			{
+				"doctype": "Mobile Access Profile",
+				"profile_name": "All Employees",
+				"enabled": 1,
+				"priority": 100,
+				"show_salary_amounts": 1,
+				"allow_payslip_pdf": 1,
+				"allow_leave_cancellation": 1,
+				"allow_quiet_hours": 1,
+				"app_lock_timeout_minutes": 0,
+				"checkin_mode": "GEOFENCE",
+				"require_selfie": 0,
+				"require_reason": 0,
+				"block_mock_location": 1,
+				"max_gps_accuracy_meters": 50,
+				"minimum_interval_minutes": 1,
+				"allow_manual_log_type": 0,
+				"assignments": [{"applies_to": "Everyone"}],
+				"features": [{"feature": key} for key in available_keys],
+			}
+		)
+		doc.insert(ignore_permissions=True)
+		created_profile = True
+
+	return {"seeded": True, "created_profile": created_profile}
 
 
 def setup_custom_fields() -> None:
@@ -508,7 +561,7 @@ def setup_custom_fields() -> None:
 				"fieldtype": "Check",
 				"default": "0",
 				"insert_after": "enabled",
-				"description": "Explicit entitlement to use Primers Mobile app.",
+				"description": "منح المستخدم حق الوصول إلى تطبيق الموبايل",
 			}
 		],
 	}

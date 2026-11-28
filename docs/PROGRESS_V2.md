@@ -16,13 +16,26 @@
 - [x] Phase 2 Quality Gate (`flutter analyze`)
 
 ## Phase 3 — Sessions That Stay Alive
-- [ ] 4.1 Diagnosis of session termination (T1 through T6)
-- [ ] 4.2 Server fixes (TTL settings, sliding refresh, error codes)
-- [ ] 4.3 App fixes (silent single-flight refresh, lifecycle observer, definitive error flows)
-- [ ] Phase 3 Quality Gate (`flutter analyze`, commit, `docs/BACKEND_RUN_STEPS.md`)
-- [ ] ⛔ GATE — STOP for user review before Phase 4
+- [x] 4.1 Diagnosis of session termination (T1 through T6)
+- [x] 4.2 Server fixes (TTL settings, sliding refresh, error codes)
+- [x] 4.3 App fixes (silent single-flight refresh, lifecycle observer, definitive error flows)
+- [x] Phase 3 Quality Gate (`flutter analyze`, commit `175ca29`, `docs/BACKEND_RUN_STEPS.md`)
+- [x] GATE — User approved continuation to Phase 4 and polish
 
-## Phase 4 — DocType Restructure (Deferred until Gate approval)
-- [ ] 5.1-5.6 Target DocTypes & Child Tables
-- [ ] 5.7 Migration Patch `patches/v1_1.py`
-- [ ] 5.8 Admin Workspace & Docs (`docs/DOCTYPES_REFERENCE.md`, `docs/ADMIN_ONBOARDING_AR.md`)
+## Phase 4 — DocType Restructure & Simplification
+- [x] P4.1 New child tables, `Mobile User Settings`, updated DocTypes with Arabic descriptions
+- [x] P4.2 Backend refactor (`access.py`, `checkin.py`, `auth.py`, `notifications/*`, `admin.py`, `purge.py`, `hooks.py`, `tests/*`)
+- [x] P4.3 Migration patch `patches/v1_1.py` and `create_default_configuration()` seed
+- [x] P4.4 Merged workspace (`Primers Mobile`), permissions, Settings/Device JS buttons, `translations/ar.csv`
+- [x] P4.5 Docs (`DOCTYPES_REFERENCE.md`, `ADMIN_ONBOARDING_AR.md`, `api_contract.md`, `BACKEND_RUN_STEPS.md`)
+- [x] P4.6 Local verification (`py_compile`, JSON check, Python unit checks — `bench migrate` skipped locally due to host `sites/apps.txt` `dynamic_15primers_desk` outside app scope) & commit
+
+## Phase 5 — Check-in, Login Audit & Flutter Polish
+- [ ] P5.1 Check-in/location audit (stale GPS re-fetch, accuracy chip, `NO_PROFILE`/`FEATURE_DISABLED`, ARB cleanup)
+- [ ] P5.2 Login audit (`platform` uppercase, flat response, `SESSION_REVOKED`/`NO_PROFILE` mapping)
+- [ ] P5.3 Flutter polish (existing motion primitives, themed spinners, `app_theme.dart` contrast & gradient)
+- [ ] P5.4 Final Quality Gate (`flutter analyze`), final local commit & Arabic delivery report
+
+## Notes & Conflict Resolutions
+- **Arabic field descriptions in DocType JSON:** User requested Arabic help text directly under admin-facing fields in DocType JSONs. This overrides the earlier draft note of English JSON descriptions; field `label` stays English with Arabic translations in `translations/ar.csv`, while `description` in DocType JSON is concise Arabic (<= 90 chars) so admins see it regardless of Desk UI language.
+- **`Mobile Doc Config` & `Mobile KPI`:** Verified `api/v1/modules.py` L47/88/92/153 actively queries them, so both DocTypes are kept intact and simply omitted from the Setup workspace shortcuts.

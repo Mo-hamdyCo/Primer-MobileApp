@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class MobileAppMenuItem(Document):
+class MobileProfileAssignment(Document):
 	pass

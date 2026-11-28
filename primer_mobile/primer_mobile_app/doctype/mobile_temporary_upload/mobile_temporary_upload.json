@@ -1,107 +1,136 @@
 {
-  "actions": [],
-  "doctype": "DocType",
-  "module": "Primer Mobile App",
-  "name": "Mobile Temporary Upload",
-  "field_order": [
-    "user",
-    "device",
-    "purpose",
-    "file",
-    "file_size",
-    "mime_type",
-    "uploaded_at",
-    "expires_at",
-    "used",
-    "attached_to_doctype",
-    "attached_to_name"
-  ],
-  "fields": [
-    {
-      "fieldname": "user",
-      "label": "User",
-      "fieldtype": "Link",
-      "options": "User",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "device",
-      "label": "Device",
-      "fieldtype": "Link",
-      "options": "Mobile Device"
-    },
-    {
-      "fieldname": "purpose",
-      "label": "Upload Purpose",
-      "fieldtype": "Select",
-      "options": "checkin_photo\nleave_attachment",
-      "default": "checkin_photo",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "file",
-      "label": "File",
-      "fieldtype": "Link",
-      "options": "File",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "file_size",
-      "label": "File Size (Bytes)",
-      "fieldtype": "Int"
-    },
-    {
-      "fieldname": "mime_type",
-      "label": "Detected MIME Type",
-      "fieldtype": "Data"
-    },
-    {
-      "fieldname": "uploaded_at",
-      "label": "Uploaded At",
-      "fieldtype": "Datetime",
-      "reqd": 1
-    },
-    {
-      "fieldname": "expires_at",
-      "label": "Expires At",
-      "fieldtype": "Datetime",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "used",
-      "label": "Used",
-      "fieldtype": "Check",
-      "default": "0",
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "attached_to_doctype",
-      "label": "Attached to DocType",
-      "fieldtype": "Link",
-      "options": "DocType"
-    },
-    {
-      "fieldname": "attached_to_name",
-      "label": "Attached to Document Name",
-      "fieldtype": "Data"
-    }
-  ],
-  "permissions": [
-    {
-      "role": "System Manager",
-      "read": 1,
-      "write": 1,
-      "create": 1,
-      "delete": 1
-    },
-    {
-      "role": "Mobile Admin",
-      "read": 1,
-      "write": 1
-    }
-  ]
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "user",
+  "device",
+  "purpose",
+  "file",
+  "file_size",
+  "mime_type",
+  "uploaded_at",
+  "expires_at",
+  "used",
+  "attached_to_doctype",
+  "attached_to_name"
+ ],
+ "fields": [
+  {
+   "description": "المستخدم الذي رفع الملف",
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "User",
+   "options": "User",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "الجهاز المرسل منه",
+   "fieldname": "device",
+   "fieldtype": "Link",
+   "label": "Device",
+   "options": "Mobile Device",
+   "read_only": 1
+  },
+  {
+   "default": "checkin_photo",
+   "description": "الغرض من الملف (صورة حضور أو مرفق إجازة)",
+   "fieldname": "purpose",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Upload Purpose",
+   "options": "checkin_photo\nleave_attachment",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "المرجع الخاص بالملف في Frappe",
+   "fieldname": "file",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "File",
+   "options": "File",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "حجم الملف بالبايت",
+   "fieldname": "file_size",
+   "fieldtype": "Int",
+   "label": "File Size (Bytes)",
+   "read_only": 1
+  },
+  {
+   "description": "نوع الملف الفعلي المكتشف",
+   "fieldname": "mime_type",
+   "fieldtype": "Data",
+   "label": "Detected MIME Type",
+   "read_only": 1
+  },
+  {
+   "description": "وقت الرفع",
+   "fieldname": "uploaded_at",
+   "fieldtype": "Datetime",
+   "label": "Uploaded At",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "وقت انتهاء صلاحية الملف المؤقت",
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Expires At",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "description": "هل تم ربط الملف بمستند فعلي",
+   "fieldname": "used",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Used",
+   "read_only": 1
+  },
+  {
+   "description": "نوع المستند المربوط به",
+   "fieldname": "attached_to_doctype",
+   "fieldtype": "Link",
+   "label": "Attached to DocType",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "description": "اسم المستند المربوط به",
+   "fieldname": "attached_to_name",
+   "fieldtype": "Data",
+   "label": "Attached to Document Name",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-28 15:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Temporary Upload",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "role": "Mobile Admin"
+  }
+ ],
+ "read_only": 1,
+ "sort_field": "uploaded_at",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
 }

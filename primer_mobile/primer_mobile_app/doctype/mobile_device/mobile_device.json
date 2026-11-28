@@ -1,1 +1,238 @@
-{"actions":[],"doctype":"DocType","module":"Primer Mobile App","name":"Mobile Device","field_order":["device_id","user","enabled","platform","app_version_code","device_name","fcm_token","fcm_token_hash","last_seen_at","revoked_at"],"fields":[{"fieldname":"device_id","label":"Device ID","fieldtype":"Data","reqd":1,"unique":1,"in_list_view":1},{"fieldname":"user","label":"User","fieldtype":"Link","options":"User","reqd":1,"in_list_view":1},{"fieldname":"enabled","label":"Enabled","fieldtype":"Check","default":"1","in_list_view":1},{"fieldname":"platform","label":"Platform","fieldtype":"Select","options":"ANDROID\nIOS","default":"ANDROID"},{"fieldname":"app_version_code","label":"App Version Code","fieldtype":"Int"},{"fieldname":"device_name","label":"Device Name","fieldtype":"Data"},{"fieldname":"fcm_token","label":"FCM Token","fieldtype":"Password","hidden":1,"read_only":1},{"fieldname":"fcm_token_hash","label":"FCM Token Hash","fieldtype":"Data","read_only":1},{"fieldname":"last_seen_at","label":"Last Seen At","fieldtype":"Datetime","read_only":1},{"fieldname":"revoked_at","label":"Revoked At","fieldtype":"Datetime","read_only":1}],"permissions":[{"role":"System Manager","read":1,"write":1,"create":1,"delete":1},{"role":"Mobile Admin","read":1,"write":1}]}
+{
+ "actions": [],
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "user",
+  "device_id",
+  "device_name",
+  "enabled",
+  "column_break_dev",
+  "platform",
+  "app_version_code",
+  "status",
+  "status_reason",
+  "last_seen_at",
+  "section_tech",
+  "fcm_token",
+  "fcm_token_hash",
+  "access_token_hash",
+  "access_expires_at",
+  "refresh_token_hash",
+  "refresh_expires_at",
+  "previous_refresh_token_hash",
+  "previous_refresh_valid_until",
+  "session_epoch",
+  "session_started_at",
+  "last_refresh_at",
+  "revoked_at"
+ ],
+ "fields": [
+  {
+   "description": "حساب الموظف المسجل على هذا الهاتف",
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "User",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "description": "المعرف الفريد للجهاز (Device ID)",
+   "fieldname": "device_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Device ID",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "description": "اسم وطراز الهاتف كما أرسله التطبيق",
+   "fieldname": "device_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Device Name"
+  },
+  {
+   "default": "1",
+   "description": "إزالة العلامة تحظر الجهاز فوراً وتمنعه من الدخول",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "column_break_dev",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "ANDROID",
+   "description": "نظام تشغيل الهاتف (أندرويد أو آيفون)",
+   "fieldname": "platform",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Platform",
+   "options": "ANDROID\nIOS"
+  },
+  {
+   "description": "رقم إصدار التطبيق المثبت على الجهاز",
+   "fieldname": "app_version_code",
+   "fieldtype": "Int",
+   "label": "App Version Code"
+  },
+  {
+   "default": "ACTIVE",
+   "description": "حالة الجلسة الحالية على هذا الجهاز",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "ACTIVE\nSIGNED_OUT\nREVOKED",
+   "read_only": 1
+  },
+  {
+   "description": "سبب إغلاق أو إنهاء الجلسة (للقراءة فقط)",
+   "fieldname": "status_reason",
+   "fieldtype": "Data",
+   "label": "Status Reason",
+   "read_only": 1
+  },
+  {
+   "description": "آخر وقت نشط اتصل فيه الجهاز بالسيرفر",
+   "fieldname": "last_seen_at",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Last Seen At",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_tech",
+   "fieldtype": "Section Break",
+   "hidden": 1,
+   "label": "Session & Technical Metadata"
+  },
+  {
+   "fieldname": "fcm_token",
+   "fieldtype": "Password",
+   "hidden": 1,
+   "label": "FCM Token",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fcm_token_hash",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "FCM Token Hash",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "access_token_hash",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Access Token Hash",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "access_expires_at",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Access Expires At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "refresh_token_hash",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Refresh Token Hash",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "refresh_expires_at",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Refresh Expires At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "previous_refresh_token_hash",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Previous Refresh Token Hash",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "previous_refresh_valid_until",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Previous Refresh Valid Until",
+   "read_only": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "session_epoch",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Session Epoch",
+   "read_only": 1
+  },
+  {
+   "fieldname": "session_started_at",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Session Started At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_refresh_at",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Last Refresh At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "revoked_at",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Revoked At",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-28 15:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Device",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "Mobile Admin",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  }
+ ],
+ "search_fields": "user,device_name,device_id,status",
+ "sort_field": "last_seen_at",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

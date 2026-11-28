@@ -128,3 +128,14 @@ interface Envelope<T> {
 | `admin.test_fcm_configuration` | POST | Verifies Firebase Service Account JSON credentials without sending push |
 | `admin.send_test_push` | POST | Sends an immediate test push notification to a device or user |
 | `admin.preview_bootstrap` | POST | Previews effective bootstrap data for any User or Employee |
+
+| `admin.create_default_configuration` | POST | Seeds default Features, Categories, and the `All Employees` profile |
+| `admin.force_relogin` | POST | Revokes active session(s) on device(s) or user (`ADMIN_FORCED`) |
+| `admin.block_device` | POST | Disables a `Mobile Device` and clears tokens (`DEVICE_BLOCKED`) |
+| `admin.unblock_device` | POST | Re-enables a previously blocked `Mobile Device` |
+| `admin.force_relogin_all` | POST | Increments `session_epoch` so all devices must re-authenticate |
+
+## Phase 4 Notes
+- `bootstrap` now returns error code `NO_PROFILE` (HTTP 403) when no profile matches the user.
+- Session rotation includes a 120-second grace window on the previous refresh token and revokes sessions with `REUSE_DETECTED` if reused after grace.
+- Exceeding `max_active_devices_per_user` revokes the oldest active device (`DEVICE_LIMIT` / `SESSION_REVOKED`).

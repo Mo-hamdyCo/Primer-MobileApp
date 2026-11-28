@@ -1,115 +1,157 @@
 {
-  "actions": [],
-  "autoname": "field:doctype_target",
-  "doctype": "DocType",
-  "module": "Primer Mobile App",
-  "name": "Mobile Approval Source",
-  "field_order": [
-    "doctype_target",
-    "enabled",
-    "release_state",
-    "label_en",
-    "label_ar",
-    "mode",
-    "pending_status_field",
-    "pending_status_value",
-    "approver_field",
-    "requires_comment_on_reject",
-    "allow_self_approval"
-  ],
-  "fields": [
-    {
-      "fieldname": "doctype_target",
-      "label": "Target DocType",
-      "fieldtype": "Link",
-      "options": "DocType",
-      "reqd": 1,
-      "unique": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "enabled",
-      "label": "Enabled",
-      "fieldtype": "Check",
-      "default": "1",
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "release_state",
-      "label": "Release State",
-      "fieldtype": "Select",
-      "options": "AVAILABLE\nCOMING_SOON\nHIDDEN",
-      "default": "COMING_SOON",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "label_en",
-      "label": "Label (English)",
-      "fieldtype": "Data",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "label_ar",
-      "label": "Label (Arabic)",
-      "fieldtype": "Data",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "mode",
-      "label": "Approval Mode",
-      "fieldtype": "Select",
-      "options": "AUTO\nWORKFLOW\nSTANDARD",
-      "default": "AUTO",
-      "reqd": 1
-    },
-    {
-      "fieldname": "pending_status_field",
-      "label": "Pending Status Field",
-      "fieldtype": "Data",
-      "default": "status"
-    },
-    {
-      "fieldname": "pending_status_value",
-      "label": "Pending Status Value",
-      "fieldtype": "Data",
-      "default": "Open"
-    },
-    {
-      "fieldname": "approver_field",
-      "label": "Approver Field",
-      "fieldtype": "Data",
-      "default": "leave_approver"
-    },
-    {
-      "fieldname": "requires_comment_on_reject",
-      "label": "Require Comment on Reject",
-      "fieldtype": "Check",
-      "default": "1"
-    },
-    {
-      "fieldname": "allow_self_approval",
-      "label": "Allow Self-Approval",
-      "fieldtype": "Check",
-      "default": "0"
-    }
-  ],
-  "permissions": [
-    {
-      "role": "System Manager",
-      "read": 1,
-      "write": 1,
-      "create": 1,
-      "delete": 1
-    },
-    {
-      "role": "Mobile Admin",
-      "read": 1,
-      "write": 1,
-      "create": 1,
-      "delete": 1
-    }
-  ]
+ "actions": [],
+ "autoname": "field:doctype_target",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "doctype_target",
+  "enabled",
+  "release_state",
+  "column_break_app",
+  "label_en",
+  "label_ar",
+  "mode",
+  "section_mapping",
+  "pending_status_field",
+  "pending_status_value",
+  "approver_field",
+  "column_break_map",
+  "requires_comment_on_reject",
+  "allow_self_approval"
+ ],
+ "fields": [
+  {
+   "description": "نوع المستند المطلوب جلبه في شاشة الاعتمادات بالتطبيق",
+   "fieldname": "doctype_target",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Target DocType",
+   "options": "DocType",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "1",
+   "description": "تفعيل جلب اعتمادات هذا المستند",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "default": "COMING_SOON",
+   "description": "حالة الإتاحة في التطبيق (متاح / قريباً / مخفي)",
+   "fieldname": "release_state",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Release State",
+   "options": "AVAILABLE\nCOMING_SOON\nHIDDEN",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_app",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "اسم المستند الظاهر بالإنجليزية",
+   "fieldname": "label_en",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Label (English)",
+   "reqd": 1
+  },
+  {
+   "description": "اسم المستند الظاهر بالعربية",
+   "fieldname": "label_ar",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Label (Arabic)",
+   "reqd": 1
+  },
+  {
+   "default": "AUTO",
+   "description": "آلية الاعتماد: تلقائي أو سير عمل Workflow أو قياسي",
+   "fieldname": "mode",
+   "fieldtype": "Select",
+   "label": "Approval Mode",
+   "options": "AUTO\nWORKFLOW\nSTANDARD",
+   "reqd": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_mapping",
+   "fieldtype": "Section Break",
+   "label": "Field Mapping"
+  },
+  {
+   "default": "status",
+   "description": "اسم حقل الحالة داخل المستند",
+   "fieldname": "pending_status_field",
+   "fieldtype": "Data",
+   "label": "Pending Status Field"
+  },
+  {
+   "default": "Open",
+   "description": "قيمة الحالة التي تعني أن المستند بانتظار الاعتماد",
+   "fieldname": "pending_status_value",
+   "fieldtype": "Data",
+   "label": "Pending Status Value"
+  },
+  {
+   "default": "leave_approver",
+   "description": "اسم حقل المعتمد المسؤول في المستند",
+   "fieldname": "approver_field",
+   "fieldtype": "Data",
+   "label": "Approver Field"
+  },
+  {
+   "fieldname": "column_break_map",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "إلزام المعتمد بكتابة سبب عند الرفض",
+   "fieldname": "requires_comment_on_reject",
+   "fieldtype": "Check",
+   "label": "Require Comment on Reject"
+  },
+  {
+   "default": "0",
+   "description": "السماح للمستخدم باعتماد مستنده الشخصي",
+   "fieldname": "allow_self_approval",
+   "fieldtype": "Check",
+   "label": "Allow Self-Approval"
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-28 15:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Approval Source",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "Mobile Admin",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  }
+ ],
+ "search_fields": "doctype_target,label_en,label_ar",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
 }

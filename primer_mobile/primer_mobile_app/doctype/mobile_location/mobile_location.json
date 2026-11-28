@@ -5,25 +5,28 @@
  "engine": "InnoDB",
  "field_order": [
   "location_name",
-  "branch",
-  "company",
+  "enabled",
+  "radius_meters",
+  "column_break_iflq",
+  "valid_from",
+  "valid_to",
+  "address",
+  "section_break_map",
+  "location",
   "latitude",
   "coordinates_text",
-  "valid_from",
-  "enabled",
-  "address",
-  "column_break_iflq",
-  "location_type",
-  "project",
+  "column_break_coords",
   "longitude",
   "google_maps_url",
-  "radius_meters",
-  "valid_to",
-  "section_break_map",
-  "location"
+  "section_optional_links",
+  "company",
+  "branch",
+  "column_break_links",
+  "project"
  ],
  "fields": [
   {
+   "description": "اسم الموقع أو الفرع الظاهر للمسؤول والموظفين",
    "fieldname": "location_name",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -32,89 +35,42 @@
   },
   {
    "default": "1",
+   "description": "تفعيل هذا الموقع للسماح بتسجيل الحضور ضمن نطاقه",
    "fieldname": "enabled",
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Enabled"
   },
   {
-   "default": "BRANCH",
-   "fieldname": "location_type",
-   "fieldtype": "Select",
+   "default": "100",
+   "description": "نصف قطر الدائرة المسموحة حول الدبوس بالمتر (الافتراضي 100م)",
+   "fieldname": "radius_meters",
+   "fieldtype": "Int",
    "in_list_view": 1,
-   "label": "Location Type",
-   "options": "BRANCH\nFIELD\nPROJECT_SITE\nOTHER",
+   "label": "Radius (Meters)",
    "reqd": 1
-  },
-  {
-   "fieldname": "company",
-   "fieldtype": "Link",
-   "label": "Company",
-   "options": "Company"
-  },
-  {
-   "fieldname": "branch",
-   "fieldtype": "Link",
-   "label": "Branch",
-   "options": "Branch"
-  },
-  {
-   "fieldname": "project",
-   "fieldtype": "Link",
-   "label": "Project",
-   "options": "Project"
-  },
-  {
-   "fieldname": "latitude",
-   "fieldtype": "Float",
-   "label": "Latitude",
-   "read_only_depends_on": "eval:doc.location"
-  },
-  {
-   "fieldname": "coordinates_text",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Coordinates",
-   "read_only": 1
-  },
-  {
-   "fieldname": "valid_from",
-   "fieldtype": "Date",
-   "label": "Valid From"
-  },
-  {
-   "fieldname": "valid_to",
-   "fieldtype": "Date",
-   "label": "Valid To"
-  },
-  {
-   "fieldname": "address",
-   "fieldtype": "Small Text",
-   "label": "Address"
   },
   {
    "fieldname": "column_break_iflq",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "longitude",
-   "fieldtype": "Float",
-   "label": "Longitude",
-   "read_only_depends_on": "eval:doc.location"
+   "description": "تاريخ بداية تفعيل الموقع (اختياري)",
+   "fieldname": "valid_from",
+   "fieldtype": "Date",
+   "label": "Valid From"
   },
   {
-   "fieldname": "google_maps_url",
-   "fieldtype": "Data",
-   "label": "Google Maps URL",
-   "options": "URL",
-   "read_only": 1
+   "description": "تاريخ انتهاء تفعيل الموقع (اختياري)",
+   "fieldname": "valid_to",
+   "fieldtype": "Date",
+   "label": "Valid To"
   },
   {
-   "default": "100",
-   "fieldname": "radius_meters",
-   "fieldtype": "Int",
-   "label": "Radius (Meters)",
-   "reqd": 1
+   "description": "العنوان الوصفي للموقع",
+   "fieldname": "address",
+   "fieldtype": "Small Text",
+   "label": "Address"
   },
   {
    "fieldname": "section_break_map",
@@ -122,13 +78,79 @@
    "label": "Map & Geolocation"
   },
   {
+   "description": "ضع دبوساً أو دائرة على الخريطة ليتم ملء الإحداثيات تلقائياً",
    "fieldname": "location",
    "fieldtype": "Geolocation",
    "label": "Location"
+  },
+  {
+   "description": "خط العرض (يُستخرج تلقائياً من الخريطة أو يُكتب يدوياً)",
+   "fieldname": "latitude",
+   "fieldtype": "Float",
+   "label": "Latitude",
+   "read_only_depends_on": "eval:doc.location"
+  },
+  {
+   "description": "صيغة نصية جاهزة للإحداثيات (للقراءة فقط)",
+   "fieldname": "coordinates_text",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Coordinates",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_coords",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "خط الطول (يُستخرج تلقائياً من الخريطة أو يُكتب يدوياً)",
+   "fieldname": "longitude",
+   "fieldtype": "Float",
+   "label": "Longitude",
+   "read_only_depends_on": "eval:doc.location"
+  },
+  {
+   "description": "رابط مباشر لفتح الموقع على خرائط جوجل",
+   "fieldname": "google_maps_url",
+   "fieldtype": "Data",
+   "label": "Google Maps URL",
+   "options": "URL",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_optional_links",
+   "fieldtype": "Section Break",
+   "label": "Optional Links"
+  },
+  {
+   "description": "ربط اختياري بالشركة",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company"
+  },
+  {
+   "description": "ربط اختياري بالفرع",
+   "fieldname": "branch",
+   "fieldtype": "Link",
+   "label": "Branch",
+   "options": "Branch"
+  },
+  {
+   "fieldname": "column_break_links",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "ربط اختياري بمشروع",
+   "fieldname": "project",
+   "fieldtype": "Link",
+   "label": "Project",
+   "options": "Project"
   }
  ],
  "links": [],
- "modified": "2026-11-22 17:00:00.000000",
+ "modified": "2026-11-28 15:20:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Location",
@@ -147,9 +169,16 @@
    "read": 1,
    "role": "Mobile Admin",
    "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
   }
  ],
  "row_format": "Dynamic",
+ "search_fields": "location_name,address,coordinates_text",
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": []

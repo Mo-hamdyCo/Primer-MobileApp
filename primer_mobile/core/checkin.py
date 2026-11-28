@@ -7,9 +7,19 @@ from math import asin, cos, radians, sin, sqrt
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, get_datetime, now_datetime
+from frappe.utils import cint, flt, get_datetime, getdate, now_datetime, nowdate
 
-from primer_mobile.core.access import get_employee, profile_features, resolve_profile
+from primer_mobile.core.access import get_checkin_policy, get_employee, profile_features, resolve_profile
+
+ALLOWED_CLOCK_SKEW_MINUTES = 10
+
+
+def _resolve_device_doc_name(user: str, device: str | None) -> str | None:
+	if not device:
+		return None
+	if frappe.db.exists("Mobile Device", device):
+		return device
+	return frappe.db.get_value("Mobile Device", {"user": user, "device_id": device}, "name")
 
 
 def checkin(
@@ -25,50 +35,50 @@ def checkin(
 	photo_file_id: str | None = None,
 	idempotency_key: str | None = None,
 ) -> dict:
+	device_doc_name = _resolve_device_doc_name(user, device)
 	employee = get_employee(user)
 	if not employee:
-		return _reject(user, None, device, "NO_ACTIVE_EMPLOYEE")
+		return _reject(user, None, device_doc_name, "NO_ACTIVE_EMPLOYEE")
 
 	emp_name = employee.get("name") if isinstance(employee, dict) else employee.name
-	emp_company = employee.get("company") if isinstance(employee, dict) else getattr(employee, "company", None)
-	emp_branch = employee.get("branch") if isinstance(employee, dict) else getattr(employee, "branch", None)
-	emp_department = employee.get("department") if isinstance(employee, dict) else getattr(employee, "department", None)
 
 	profile = resolve_profile(user)
-	if not profile or not _feature_available(profile, "checkin"):
-		return _reject(user, emp_name, device, "FEATURE_DISABLED")
+	if not profile:
+		return _reject(user, emp_name, device_doc_name, "NO_PROFILE")
+	if not _feature_available(profile, "checkin"):
+		return _reject(user, emp_name, device_doc_name, "FEATURE_DISABLED")
 
-	policy = _resolve_policy(employee, profile)
+	policy = get_checkin_policy(profile)
 	if not policy:
-		return _reject(user, emp_name, device, "NO_CHECKIN_POLICY")
+		return _reject(user, emp_name, device_doc_name, "NO_CHECKIN_POLICY")
 
 	pol_dict = policy if isinstance(policy, dict) else policy.as_dict()
+	loc_details = None
 
 	try:
 		lat, lon, accuracy = flt(latitude), flt(longitude), flt(accuracy_meters)
 		if not -90 <= lat <= 90 or not -180 <= lon <= 180 or accuracy <= 0:
 			raise ValueError("INVALID_COORDINATES")
 
-		# Timezone-safe clock skew comparison
+		# Timezone-safe clock skew comparison (fixed 10-minute server tolerance)
 		captured = get_datetime(captured_at_utc) if captured_at_utc else now_datetime()
 		if getattr(captured, "tzinfo", None) is not None:
 			skew_seconds = abs((datetime.now(timezone.utc) - captured).total_seconds())
 		else:
 			skew_seconds = abs((now_datetime() - captured).total_seconds())
 
-		allowed_skew = cint(pol_dict.get("allowed_clock_skew_minutes") or 10)
-		if skew_seconds > allowed_skew * 60:
+		if skew_seconds > ALLOWED_CLOCK_SKEW_MINUTES * 60:
 			raise ValueError("CLOCK_SKEW_EXCEEDED")
 
 		if cint(pol_dict.get("block_mock_location", 1)) and cint(mock_location):
 			raise ValueError("MOCK_LOCATION_REPORTED")
 
-		max_accuracy = flt(pol_dict.get("max_gps_accuracy_meters") or 100)
+		max_accuracy = flt(pol_dict.get("max_gps_accuracy_meters") or 50)
 		if max_accuracy > 0 and accuracy > max_accuracy:
 			return _reject(
 				user,
 				emp_name,
-				device,
+				device_doc_name,
 				"GPS_ACCURACY_TOO_LOW",
 				lat,
 				lon,
@@ -86,12 +96,10 @@ def checkin(
 		if cint(pol_dict.get("require_selfie", 0)) and not photo_file_id:
 			raise ValueError("SELFIE_REQUIRED")
 
-		# Determine log_type (auto-derive if manual is not allowed or not specified)
 		allow_manual = cint(pol_dict.get("allow_manual_log_type", 0))
 		if not allow_manual or not log_type or log_type not in {"IN", "OUT"}:
 			log_type = _derive_log_type(emp_name)
 
-		# Validate geofence & location matching
 		matched_location, distance, loc_details = _validate_location(pol_dict, employee, lat, lon)
 
 	except ValueError as exc:
@@ -99,7 +107,7 @@ def checkin(
 		return _reject(
 			user,
 			emp_name,
-			device,
+			device_doc_name,
 			err_code,
 			latitude=lat if "lat" in locals() else None,
 			longitude=lon if "lon" in locals() else None,
@@ -108,33 +116,33 @@ def checkin(
 			is_mock=cint(mock_location),
 			photo_file=photo_file_id,
 			idempotency_key=idempotency_key,
-			details=loc_details if "loc_details" in locals() and loc_details else None,
+			details=loc_details,
 		)
 
-	# Insert Employee Checkin
 	try:
 		checkin_dict = {
 			"doctype": "Employee Checkin",
 			"employee": emp_name,
 			"time": now_datetime(),
 			"log_type": log_type,
-			"device_id": device,
+			"device_id": device or device_doc_name,
 			"latitude": lat,
 			"longitude": lon,
 		}
 
-		# Attach custom fields if table has them
 		if frappe.db.has_column("Employee Checkin", "pm_mobile_device"):
-			checkin_dict.update({
-				"pm_mobile_device": device,
-				"pm_accuracy_m": accuracy,
-				"pm_client_time_utc": str(captured_at_utc or ""),
-				"pm_reason": reason,
-				"pm_source": "Mobile",
-				"pm_is_mock_reported": 1 if mock_location else 0,
-				"pm_mobile_location": matched_location,
-				"pm_distance_m": distance,
-			})
+			checkin_dict.update(
+				{
+					"pm_mobile_device": device_doc_name,
+					"pm_accuracy_m": accuracy,
+					"pm_client_time_utc": str(captured_at_utc or ""),
+					"pm_reason": reason,
+					"pm_source": "Mobile",
+					"pm_is_mock_reported": 1 if mock_location else 0,
+					"pm_mobile_location": matched_location,
+					"pm_distance_m": distance,
+				}
+			)
 
 		checkin_doc = frappe.get_doc(checkin_dict)
 		checkin_doc.insert(ignore_permissions=True)
@@ -143,7 +151,7 @@ def checkin(
 		return _reject(
 			user,
 			emp_name,
-			device,
+			device_doc_name,
 			"HRMS_CHECKIN_REJECTED",
 			lat,
 			lon,
@@ -157,7 +165,7 @@ def checkin(
 	_attempt(
 		user,
 		emp_name,
-		device,
+		device_doc_name,
 		"ACCEPTED",
 		latitude=lat,
 		longitude=lon,
@@ -180,39 +188,6 @@ def checkin(
 	}
 
 
-def _resolve_policy(employee: dict, profile: dict):
-	filters = {"enabled": 1}
-	policies = frappe.get_all(
-		"Mobile Checkin Policy",
-		filters=filters,
-		fields=["name", "priority", "employee", "company", "branch", "department", "profile"],
-		order_by="priority asc, creation asc",
-	)
-	emp_name = employee.get("name") if isinstance(employee, dict) else employee.name
-	emp_company = employee.get("company") if isinstance(employee, dict) else getattr(employee, "company", None)
-	emp_branch = employee.get("branch") if isinstance(employee, dict) else getattr(employee, "branch", None)
-	emp_department = employee.get("department") if isinstance(employee, dict) else getattr(employee, "department", None)
-	prof_name = profile.get("name") if isinstance(profile, dict) else getattr(profile, "name", None)
-
-	for row in policies:
-		if row.employee and row.employee != emp_name:
-			continue
-		if row.company and row.company != emp_company:
-			continue
-		if row.branch and row.branch != emp_branch:
-			continue
-		if row.department and row.department != emp_department:
-			continue
-		if row.profile and row.profile != prof_name:
-			continue
-		return frappe.get_doc("Mobile Checkin Policy", row.name)
-
-	default_policy = profile.get("default_checkin_policy") if isinstance(profile, dict) else getattr(profile, "default_checkin_policy", None)
-	if default_policy:
-		return frappe.get_doc("Mobile Checkin Policy", default_policy)
-	return None
-
-
 def _feature_available(profile: dict, key: str) -> bool:
 	return any(
 		feature.feature_key == key and feature.release_state == "AVAILABLE"
@@ -221,23 +196,29 @@ def _feature_available(profile: dict, key: str) -> bool:
 
 
 def _validate_location(policy: dict, employee: dict, latitude: float, longitude: float):
-	val_mode = policy.get("validation_mode")
-	scope = policy.get("checkin_scope")
+	mode = policy.get("checkin_mode") or "GEOFENCE"
+	allowed_ids = set(policy.get("locations") or [])
 
-	if val_mode == "ANY_WITH_REASON" and scope == "ANYWHERE":
+	if mode == "ANYWHERE_WITH_REASON":
 		return None, None, None
 
-	emp_branch = employee.get("branch") if isinstance(employee, dict) else getattr(employee, "branch", None)
+	today = getdate(nowdate())
+	filters = {"enabled": 1}
+	if allowed_ids:
+		filters["name"] = ["in", list(allowed_ids)]
 
 	all_locs = frappe.get_all(
 		"Mobile Location",
-		filters={"enabled": 1},
-		fields=["name", "location_name", "location_type", "branch", "latitude", "longitude", "radius_meters"],
+		filters=filters,
+		fields=["name", "location_name", "latitude", "longitude", "radius_meters", "valid_from", "valid_to"],
 	)
 
-	# Filter out locations without valid coordinates
 	valid_locs = []
 	for loc in all_locs:
+		if loc.valid_from and getdate(loc.valid_from) > today:
+			continue
+		if loc.valid_to and getdate(loc.valid_to) < today:
+			continue
 		if loc.latitude is None or loc.longitude is None:
 			continue
 		flat_lat, flat_lon = flt(loc.latitude), flt(loc.longitude)
@@ -245,14 +226,25 @@ def _validate_location(policy: dict, employee: dict, latitude: float, longitude:
 			continue
 		valid_locs.append(loc)
 
-	if scope == "BRANCH_LOCATIONS":
-		valid_locs = [loc for loc in valid_locs if loc.branch == emp_branch]
-	elif scope == "FIELD_LOCATIONS":
-		valid_locs = [loc for loc in valid_locs if loc.location_type in {"FIELD", "PROJECT_SITE"}]
+	if mode == "ANYWHERE_WITH_GPS":
+		if not valid_locs:
+			return None, None, None
+		nearest = min(
+			((loc, _distance_meters(latitude, longitude, flt(loc.latitude), flt(loc.longitude))) for loc in valid_locs),
+			key=lambda item: item[1],
+		)
+		nearest_loc, distance = nearest[0], round(nearest[1], 2)
+		radius = flt(nearest_loc.radius_meters) or 100.0
+		if distance <= radius:
+			return nearest_loc.name, distance, {
+				"distance_m": distance,
+				"radius_m": round(radius, 1),
+				"location_name": nearest_loc.location_name or nearest_loc.name,
+				"location_id": nearest_loc.name,
+			}
+		return None, distance, None
 
-	if scope == "ANYWHERE" and val_mode != "GEOFENCE_STRICT":
-		return None, None, None
-
+	# mode == "GEOFENCE"
 	if not valid_locs:
 		raise ValueError("NO_VALID_LOCATION")
 
@@ -277,7 +269,7 @@ def _validate_location(policy: dict, employee: dict, latitude: float, longitude:
 		"location_id": nearest_loc.name,
 	}
 
-	if val_mode == "GEOFENCE_STRICT" and distance > radius:
+	if distance > radius:
 		raise ValueError("OUTSIDE_GEOFENCE")
 
 	return nearest_loc.name, distance, details
@@ -303,7 +295,7 @@ def _derive_log_type(employee: str) -> str:
 def _attempt(
 	user: str,
 	employee: str | None,
-	device: str,
+	device: str | None,
 	result: str,
 	reason_code: str | None = None,
 	latitude: float | None = None,
@@ -338,7 +330,6 @@ def _attempt(
 				"request_id": frappe.generate_hash(length=16),
 			}
 		).insert(ignore_permissions=True)
-		# Commit audit row immediately so it persists even if caller rolls back
 		frappe.db.commit()
 	except Exception:
 		frappe.log_error(title="Failed to log Mobile Checkin Attempt")
@@ -347,7 +338,7 @@ def _attempt(
 def _reject(
 	user: str,
 	employee: str | None,
-	device: str,
+	device: str | None,
 	reason_code: str,
 	latitude: float | None = None,
 	longitude: float | None = None,

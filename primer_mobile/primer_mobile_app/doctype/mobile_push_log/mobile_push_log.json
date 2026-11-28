@@ -1,126 +1,179 @@
 {
-  "actions": [],
-  "doctype": "DocType",
-  "module": "Primer Mobile App",
-  "name": "Mobile Push Log",
-  "field_order": [
-    "notification",
-    "device",
-    "user",
-    "category",
-    "notification_type",
-    "source_doctype",
-    "source_name",
-    "dedup_key",
-    "section_status",
-    "status",
-    "attempt_count",
-    "provider_message_id",
-    "error_code",
-    "next_retry_at",
-    "sent_at"
-  ],
-  "fields": [
-    {
-      "fieldname": "notification",
-      "label": "Mobile Notification",
-      "fieldtype": "Link",
-      "options": "Mobile Notification",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "device",
-      "label": "Device",
-      "fieldtype": "Link",
-      "options": "Mobile Device",
-      "reqd": 1,
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "user",
-      "label": "User",
-      "fieldtype": "Link",
-      "options": "User",
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "category",
-      "label": "Category",
-      "fieldtype": "Link",
-      "options": "Mobile Notification Category"
-    },
-    {
-      "fieldname": "notification_type",
-      "label": "Notification Type",
-      "fieldtype": "Data"
-    },
-    {
-      "fieldname": "source_doctype",
-      "label": "Source DocType",
-      "fieldtype": "Link",
-      "options": "DocType",
-      "description": "Source DocType that triggered this notification (e.g. Leave Application)"
-    },
-    {
-      "fieldname": "source_name",
-      "label": "Source Document Name",
-      "fieldtype": "Data",
-      "description": "Source document name. Use together with source_doctype to avoid ambiguity."
-    },
-    {
-      "fieldname": "dedup_key",
-      "label": "Deduplication Key",
-      "fieldtype": "Data",
-      "index": 1,
-      "description": "SHA-256 of (device, category, source_doctype, source_name, notification_type). Prevents duplicate pushes."
-    },
-    {
-      "fieldname": "section_status",
-      "label": "Delivery Status",
-      "fieldtype": "Section Break"
-    },
-    {
-      "fieldname": "status",
-      "label": "Status",
-      "fieldtype": "Select",
-      "options": "PENDING\nSENT\nFAILED\nSKIPPED",
-      "default": "PENDING",
-      "in_list_view": 1
-    },
-    {
-      "fieldname": "attempt_count",
-      "label": "Attempt Count",
-      "fieldtype": "Int",
-      "default": "0"
-    },
-    {
-      "fieldname": "provider_message_id",
-      "label": "Provider Message ID",
-      "fieldtype": "Data",
-      "read_only": 1
-    },
-    {
-      "fieldname": "error_code",
-      "label": "Safe Error Code",
-      "fieldtype": "Data",
-      "read_only": 1
-    },
-    {
-      "fieldname": "next_retry_at",
-      "label": "Next Retry At",
-      "fieldtype": "Datetime",
-      "read_only": 1
-    },
-    {
-      "fieldname": "sent_at",
-      "label": "Sent At",
-      "fieldtype": "Datetime",
-      "read_only": 1
-    }
-  ],
-  "permissions": [
-    {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1},
-    {"role": "Mobile Admin", "read": 1, "write": 1}
-  ]
+ "actions": [],
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "notification",
+  "device",
+  "user",
+  "category",
+  "column_break_pl",
+  "notification_type",
+  "source_doctype",
+  "source_name",
+  "dedup_key",
+  "section_status",
+  "status",
+  "attempt_count",
+  "provider_message_id",
+  "column_break_pl2",
+  "error_code",
+  "next_retry_at",
+  "sent_at"
+ ],
+ "fields": [
+  {
+   "description": "الإشعار المرتبط بهذا الإرسال",
+   "fieldname": "notification",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Mobile Notification",
+   "options": "Mobile Notification",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "الجهاز المستهدف بالإرسال",
+   "fieldname": "device",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Device",
+   "options": "Mobile Device",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "المستخدم المستهدف",
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "User",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "description": "تصنيف الإشعار",
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "label": "Category",
+   "options": "Mobile Notification Category",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_pl",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "نوع الإشعار",
+   "fieldname": "notification_type",
+   "fieldtype": "Data",
+   "label": "Notification Type",
+   "read_only": 1
+  },
+  {
+   "description": "نوع المستند المصدر المسبب للإشعار",
+   "fieldname": "source_doctype",
+   "fieldtype": "Link",
+   "label": "Source DocType",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "description": "رقم المستند المصدر",
+   "fieldname": "source_name",
+   "fieldtype": "Data",
+   "label": "Source Document Name",
+   "read_only": 1
+  },
+  {
+   "description": "مفتاح منع تكرار الإرسال لنفس الجهاز والمستند",
+   "fieldname": "dedup_key",
+   "fieldtype": "Data",
+   "index": 1,
+   "label": "Deduplication Key",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_status",
+   "fieldtype": "Section Break",
+   "label": "Delivery Status"
+  },
+  {
+   "default": "PENDING",
+   "description": "حالة التسليم عبر Firebase",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "PENDING\nSENT\nFAILED\nSKIPPED",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "عدد محاولات الإرسال حتى الآن",
+   "fieldname": "attempt_count",
+   "fieldtype": "Int",
+   "label": "Attempt Count",
+   "read_only": 1
+  },
+  {
+   "description": "معرف الرسالة المرجع من Firebase",
+   "fieldname": "provider_message_id",
+   "fieldtype": "Data",
+   "label": "Provider Message ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_pl2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "سبب الفشل أو التخطي إن وجد",
+   "fieldname": "error_code",
+   "fieldtype": "Data",
+   "label": "Safe Error Code",
+   "read_only": 1
+  },
+  {
+   "description": "موعد إعادة المحاولة القادمة عند الفشل المؤقت",
+   "fieldname": "next_retry_at",
+   "fieldtype": "Datetime",
+   "label": "Next Retry At",
+   "read_only": 1
+  },
+  {
+   "description": "وقت الإرسال الفعلي",
+   "fieldname": "sent_at",
+   "fieldtype": "Datetime",
+   "label": "Sent At",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-28 15:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Push Log",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "role": "Mobile Admin"
+  },
+  {
+   "read": 1,
+   "role": "HR Manager"
+  }
+ ],
+ "read_only": 1,
+ "search_fields": "user,status,error_code",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
 }

@@ -1,5 +1,5 @@
 from frappe.model.document import Document
 
 
-class MobileProfileRule(Document):
+class MobileProfileLocation(Document):
 	pass

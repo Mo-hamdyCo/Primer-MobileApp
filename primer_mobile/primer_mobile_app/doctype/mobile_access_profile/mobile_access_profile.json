@@ -1,1 +1,252 @@
-{"actions":[],"autoname":"field:profile_name","doctype":"DocType","module":"Primer Mobile App","name":"Mobile Access Profile","field_order":["profile_name","enabled","is_default","allowed_features","show_salary_amounts","allow_payslip_pdf","allow_leave_cancellation","allow_quiet_hours","app_lock_timeout_minutes","default_checkin_policy"],"fields":[{"fieldname":"profile_name","label":"Profile Name","fieldtype":"Data","reqd":1,"unique":1,"in_list_view":1},{"fieldname":"enabled","label":"Enabled","fieldtype":"Check","default":"1","in_list_view":1},{"fieldname":"is_default","label":"Default Profile","fieldtype":"Check","default":"0"},{"fieldname":"allowed_features","label":"Allowed Feature Keys","fieldtype":"Small Text","description":"One feature key per line."},{"fieldname":"show_salary_amounts","label":"Show Salary Amounts","fieldtype":"Check","default":"0"},{"fieldname":"allow_payslip_pdf","label":"Allow Payslip PDF","fieldtype":"Check","default":"0"},{"fieldname":"allow_leave_cancellation","label":"Allow Leave Cancellation","fieldtype":"Check","default":"0"},{"fieldname":"allow_quiet_hours","label":"Allow Quiet Hours","fieldtype":"Check","default":"1"},{"fieldname":"app_lock_timeout_minutes","label":"App Lock Timeout (Minutes)","fieldtype":"Int","default":"5"},{"fieldname":"default_checkin_policy","label":"Default Check-in Policy","fieldtype":"Link","options":"Mobile Checkin Policy"}],"permissions":[{"role":"System Manager","read":1,"write":1,"create":1,"delete":1},{"role":"Mobile Admin","read":1,"write":1,"create":1,"delete":1}]}
+{
+ "actions": [],
+ "autoname": "field:profile_name",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_basic",
+  "profile_name",
+  "enabled",
+  "column_break_basic",
+  "priority",
+  "section_assignments",
+  "assignments",
+  "section_features",
+  "features",
+  "section_hr",
+  "show_salary_amounts",
+  "allow_payslip_pdf",
+  "column_break_hr",
+  "allow_leave_cancellation",
+  "section_notif_sec",
+  "allow_quiet_hours",
+  "column_break_ns",
+  "app_lock_timeout_minutes",
+  "section_attendance",
+  "checkin_mode",
+  "locations",
+  "require_selfie",
+  "require_reason",
+  "column_break_att",
+  "block_mock_location",
+  "max_gps_accuracy_meters",
+  "minimum_interval_minutes",
+  "allow_manual_log_type"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_basic",
+   "fieldtype": "Section Break",
+   "label": "Basic"
+  },
+  {
+   "description": "اسم ملف الصلاحيات (مثل: جميع الموظفين أو فريق المبيعات)",
+   "fieldname": "profile_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Profile Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "1",
+   "description": "تفعيل هذا الملف لتطبيقه على الموظفين المعينين به",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "column_break_basic",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "10",
+   "description": "الأولوية عند تساوي وزن المطابقة (الرقم الأصغر يفوز أولاً)",
+   "fieldname": "priority",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Priority"
+  },
+  {
+   "fieldname": "section_assignments",
+   "fieldtype": "Section Break",
+   "label": "Who Gets This Profile"
+  },
+  {
+   "description": "تحديد الموظفين أو الأقسام أو الفروع التي ينطبق عليها هذا الملف",
+   "fieldname": "assignments",
+   "fieldtype": "Table",
+   "label": "Assignments",
+   "options": "Mobile Profile Assignment"
+  },
+  {
+   "fieldname": "section_features",
+   "fieldtype": "Section Break",
+   "label": "Features"
+  },
+  {
+   "description": "الميزات والخدمات المسموح بالوصول إليها لأصحاب هذا الملف",
+   "fieldname": "features",
+   "fieldtype": "Table MultiSelect",
+   "label": "Allowed Features",
+   "options": "Mobile Profile Feature"
+  },
+  {
+   "fieldname": "section_hr",
+   "fieldtype": "Section Break",
+   "label": "HR Permissions"
+  },
+  {
+   "default": "1",
+   "description": "إظهار المبالغ المالية للراتب في شاشات الموبايل",
+   "fieldname": "show_salary_amounts",
+   "fieldtype": "Check",
+   "label": "Show Salary Amounts"
+  },
+  {
+   "default": "1",
+   "description": "السماح بتحميل أو عرض ملف قسيمة الراتب PDF",
+   "fieldname": "allow_payslip_pdf",
+   "fieldtype": "Check",
+   "label": "Allow Payslip PDF"
+  },
+  {
+   "fieldname": "column_break_hr",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "السماح للموظف بإلغاء طلبات الإجازة المفتوحة من التطبيق",
+   "fieldname": "allow_leave_cancellation",
+   "fieldtype": "Check",
+   "label": "Allow Leave Cancellation"
+  },
+  {
+   "fieldname": "section_notif_sec",
+   "fieldtype": "Section Break",
+   "label": "Notifications & Security"
+  },
+  {
+   "default": "1",
+   "description": "السماح للموظف بتفعيل ساعات الهدوء لكتم الإشعارات غير العاجلة",
+   "fieldname": "allow_quiet_hours",
+   "fieldtype": "Check",
+   "label": "Allow Quiet Hours"
+  },
+  {
+   "fieldname": "column_break_ns",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "مدة قفل التطبيق التلقائي بالدقائق (0 = بدون قفل تلقائي)",
+   "fieldname": "app_lock_timeout_minutes",
+   "fieldtype": "Int",
+   "label": "App Lock Timeout (Minutes)"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_attendance",
+   "fieldtype": "Section Break",
+   "label": "Attendance & Check-in"
+  },
+  {
+   "default": "GEOFENCE",
+   "description": "نطاق الحضور: داخل المواقع المسموحة أو من أي مكان بإحداثيات أو بسبب",
+   "fieldname": "checkin_mode",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Check-in Mode",
+   "options": "GEOFENCE\nANYWHERE_WITH_GPS\nANYWHERE_WITH_REASON",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.checkin_mode == 'GEOFENCE'",
+   "description": "المواقع المسموحة لهذا الملف (يُترك فارغاً للسماح بكل المواقع المفعّلة)",
+   "fieldname": "locations",
+   "fieldtype": "Table MultiSelect",
+   "label": "Allowed Locations",
+   "options": "Mobile Profile Location"
+  },
+  {
+   "default": "0",
+   "description": "إلزام الموظف بالتقاط صورة سيلفي عند تسجيل الحضور",
+   "fieldname": "require_selfie",
+   "fieldtype": "Check",
+   "label": "Require Selfie"
+  },
+  {
+   "default": "0",
+   "description": "إلزام الموظف بكتابة سبب مع تسجيل الحضور",
+   "fieldname": "require_reason",
+   "fieldtype": "Check",
+   "label": "Require Reason",
+   "read_only_depends_on": "eval:doc.checkin_mode == 'ANYWHERE_WITH_REASON'"
+  },
+  {
+   "fieldname": "column_break_att",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "رفض التسجيل إذا أبلغ الهاتف عن استخدام تطبيق موقع وهمي",
+   "fieldname": "block_mock_location",
+   "fieldtype": "Check",
+   "label": "Block Mock Location"
+  },
+  {
+   "default": "50",
+   "description": "أقصى هامش خطأ مقبول لدقة GPS بالمتر (الافتراضي 50م)",
+   "fieldname": "max_gps_accuracy_meters",
+   "fieldtype": "Int",
+   "label": "Max GPS Accuracy (Meters)"
+  },
+  {
+   "default": "1",
+   "description": "الحد الأدنى بالدقائق بين كل تسجيل حضور وانصراف",
+   "fieldname": "minimum_interval_minutes",
+   "fieldtype": "Int",
+   "label": "Minimum Interval (Minutes)"
+  },
+  {
+   "default": "0",
+   "description": "السماح للموظف باختيار دخول/خروج يدوياً بدلاً من التبديل التلقائي",
+   "fieldname": "allow_manual_log_type",
+   "fieldtype": "Check",
+   "label": "Allow Manual IN/OUT"
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-28 15:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Access Profile",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "Mobile Admin",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  }
+ ],
+ "search_fields": "profile_name,checkin_mode",
+ "sort_field": "priority",
+ "sort_order": "ASC",
+ "states": []
+}

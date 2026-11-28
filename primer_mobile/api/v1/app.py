@@ -39,22 +39,17 @@ def bootstrap() -> dict:
 	data = resolve_bootstrap(frappe.session.user)
 	if not data.get("access_granted"):
 		frappe.local.response.http_status_code = 403
-		frappe.throw(_("You do not have mobile access."), title="NO_MOBILE_ACCESS")
+		frappe.throw(
+			_("No mobile access profile matches your account. Ask your administrator to assign a profile or run 'Create default configuration'."),
+			title="NO_PROFILE",
+		)
 
 	return data
 
 
 @frappe.whitelist(methods=["POST"])
 def upload_file(purpose: str = "checkin_photo") -> dict:
-	"""Temporary multipart file upload for check-in selfie or leave attachment.
-
-	Security:
-	- Max 5 MB
-	- Stored as private File
-	- Expires in 10 minutes if unattached
-	- Checked against MIME allowlist
-	- User and Device bound
-	"""
+	"""Temporary multipart file upload for check-in selfie or leave attachment."""
 	require_mobile_session()
 	device_id = frappe.get_request_header("X-Device-Id")
 	user = frappe.session.user
@@ -71,8 +66,6 @@ def upload_file(purpose: str = "checkin_photo") -> dict:
 	if file_size > MAX_FILE_SIZE:
 		frappe.throw(_("File size exceeds 5 MB limit."), frappe.ValidationError)
 
-	# Verify MIME type / magic bytes
-	content_type = uploaded.content_type or ""
 	is_jpeg = content.startswith(b"\xff\xd8\xff")
 	is_png = content.startswith(b"\x89PNG\r\n\x1a\n")
 	is_pdf = content.startswith(b"%PDF-")
@@ -81,7 +74,7 @@ def upload_file(purpose: str = "checkin_photo") -> dict:
 		if not (is_jpeg or is_png):
 			frappe.throw(_("Check-in photo must be JPEG or PNG."), frappe.ValidationError)
 		mime = "image/jpeg" if is_jpeg else "image/png"
-	else:  # leave_attachment
+	else:
 		if not (is_jpeg or is_png or is_pdf):
 			frappe.throw(_("Leave attachment must be JPEG, PNG, or PDF."), frappe.ValidationError)
 		if is_pdf:
@@ -91,7 +84,6 @@ def upload_file(purpose: str = "checkin_photo") -> dict:
 		else:
 			mime = "image/png"
 
-	# Save as private Frappe File
 	file_doc = frappe.get_doc(
 		{
 			"doctype": "File",
@@ -102,10 +94,8 @@ def upload_file(purpose: str = "checkin_photo") -> dict:
 	)
 	file_doc.insert(ignore_permissions=True)
 
-	# Resolve Device link
 	device_name = frappe.db.get_value("Mobile Device", {"device_id": device_id, "user": user}, "name")
 
-	# Register in Mobile Temporary Upload
 	now = now_datetime()
 	temp_doc = frappe.get_doc(
 		{

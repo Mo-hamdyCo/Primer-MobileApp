@@ -1,0 +1,122 @@
+{
+ "actions": [],
+ "autoname": "field:user",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "user",
+  "pref_version",
+  "section_quiet",
+  "quiet_hours_enabled",
+  "quiet_hours_start",
+  "column_break_qh",
+  "quiet_hours_end",
+  "timezone",
+  "section_categories",
+  "categories"
+ ],
+ "fields": [
+  {
+   "description": "حساب المستخدم صاحب هذه التفضيلات (سجل واحد لكل مستخدم)",
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "User",
+   "options": "User",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "1",
+   "description": "رقم الإصدار لمنع تعارض التعديلات المتزامنة",
+   "fieldname": "pref_version",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Preference Version",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_quiet",
+   "fieldtype": "Section Break",
+   "label": "Quiet Hours"
+  },
+  {
+   "default": "0",
+   "description": "تفعيل كتم الإشعارات غير الحرجة خلال ساعات الهدوء",
+   "fieldname": "quiet_hours_enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enable Quiet Hours"
+  },
+  {
+   "default": "22:00:00",
+   "depends_on": "eval:doc.quiet_hours_enabled",
+   "description": "وقت بداية فترة الهدوء اليومية",
+   "fieldname": "quiet_hours_start",
+   "fieldtype": "Time",
+   "label": "Quiet Hours Start"
+  },
+  {
+   "fieldname": "column_break_qh",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "07:00:00",
+   "depends_on": "eval:doc.quiet_hours_enabled",
+   "description": "وقت نهاية فترة الهدوء اليومية",
+   "fieldname": "quiet_hours_end",
+   "fieldtype": "Time",
+   "label": "Quiet Hours End"
+  },
+  {
+   "depends_on": "eval:doc.quiet_hours_enabled",
+   "description": "المنطقة الزمنية للمستخدم (تلقائياً حسب إعدادات الموقع)",
+   "fieldname": "timezone",
+   "fieldtype": "Data",
+   "label": "Timezone"
+  },
+  {
+   "fieldname": "section_categories",
+   "fieldtype": "Section Break",
+   "label": "Category Overrides"
+  },
+  {
+   "description": "التعديلات المخصصة فقط عن الإعداد الافتراضي لكل تصنيف",
+   "fieldname": "categories",
+   "fieldtype": "Table",
+   "label": "Category Overrides",
+   "options": "Mobile User Category Pref"
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-28 15:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile User Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "Mobile Admin",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  }
+ ],
+ "search_fields": "user",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

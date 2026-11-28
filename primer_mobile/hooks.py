@@ -158,11 +158,10 @@ scheduler_events = {
 }
 
 doc_events = {
+	"Primers Mobile Settings": {"on_update": "primer_mobile.core.config.bump_version"},
 	"Mobile Feature": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
 	"Mobile Access Profile": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
-	"Mobile Profile Rule": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
 	"Mobile Location": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
-	"Mobile Checkin Policy": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
 	"Mobile Notification Category": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
 	"PWA Notification": {"after_insert": "primer_mobile.notifications.handlers.on_pwa_notification_created"},
 	"Salary Slip": {"on_submit": "primer_mobile.notifications.handlers.on_salary_slip_submitted"},

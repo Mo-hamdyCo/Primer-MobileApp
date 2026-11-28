@@ -1,4 +1,4 @@
-"""Device-bound bearer and refresh-session support for the mobile API."""
+"""Device-bound bearer and refresh-session support stored on Mobile Device."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 
 
 MOBILE_PREFIX = "/api/method/primer_mobile.api.v1."
+REFRESH_GRACE_SECONDS = 120
 
 
 def _digest(token: str) -> str:
@@ -24,8 +25,29 @@ def _bearer_token() -> str | None:
 	return None
 
 
+def _rate_limit_check(bucket: str, key: str, limit: int = 30, window_seconds: int = 60) -> None:
+	"""Best-effort cache rate limiter for auth endpoints."""
+	try:
+		cache_key = f"pm_rl:{bucket}:{key}"
+		count = cint(frappe.cache.get_value(cache_key) or 0) + 1
+		frappe.cache.set_value(cache_key, count, expires_in_sec=window_seconds)
+		if count > limit:
+			frappe.local.response.http_status_code = 429
+			frappe.throw(_("Too many authentication attempts. Try again shortly."), exc=frappe.TooManyRequestsError, title="RATE_LIMITED")
+	except frappe.TooManyRequestsError:
+		raise
+	except Exception:
+		pass
+
+
+def _revoked_message(status_reason: str | None) -> str:
+	if status_reason == "DEVICE_LIMIT":
+		return _("تم تسجيل الدخول من جهاز آخر")
+	return _("Mobile session has been revoked.")
+
+
 def authenticate_mobile_bearer() -> None:
-	"""Authenticate only our bearer tokens, never as a generic Frappe API key."""
+	"""Authenticate only our bearer tokens stored on Mobile Device."""
 	token = _bearer_token()
 	if not token:
 		return
@@ -35,118 +57,183 @@ def authenticate_mobile_bearer() -> None:
 		frappe.throw(_("Mobile tokens cannot access this endpoint."), exc=frappe.PermissionError, title="FORBIDDEN")
 	if path.endswith(("auth.issue_session", "auth.refresh")):
 		return
+
 	device_id = frappe.get_request_header("X-Device-Id")
 	if not device_id:
 		frappe.local.response.http_status_code = 401
 		frappe.throw(_("X-Device-Id header is required."), exc=frappe.AuthenticationError, title="DEVICE_ID_REQUIRED")
 
-	sessions = frappe.get_all(
-		"Mobile Session",
+	devices = frappe.get_all(
+		"Mobile Device",
 		filters={"access_token_hash": _digest(token)},
-		fields=["name", "user", "device", "access_expires_at", "enabled"],
+		fields=[
+			"name",
+			"user",
+			"device_id",
+			"enabled",
+			"status",
+			"status_reason",
+			"access_expires_at",
+			"session_epoch",
+			"last_seen_at",
+		],
 		limit_page_length=1,
 	)
-	if not sessions:
+	if not devices:
 		frappe.local.response.http_status_code = 401
 		frappe.throw(_("Invalid access token."), exc=frappe.AuthenticationError, title="ACCESS_TOKEN_EXPIRED")
 
-	session = sessions[0]
-	if not cint(session.enabled):
-		frappe.local.response.http_status_code = 401
-		frappe.throw(_("Mobile session has been revoked."), exc=frappe.AuthenticationError, title="SESSION_REVOKED")
-
-	if session.access_expires_at and get_datetime(session.access_expires_at) <= now_datetime():
-		frappe.local.response.http_status_code = 401
-		frappe.throw(_("Mobile session has expired."), exc=frappe.AuthenticationError, title="ACCESS_TOKEN_EXPIRED")
-
-	device = frappe.db.get_value("Mobile Device", session.device, ["device_id", "user", "enabled"], as_dict=True)
-	if not device or device.device_id != device_id or device.user != session.user:
+	dev = devices[0]
+	if dev.device_id != device_id:
 		frappe.local.response.http_status_code = 401
 		frappe.throw(_("Device mismatch."), exc=frappe.AuthenticationError, title="DEVICE_MISMATCH")
 
-	if not cint(device.enabled):
+	if not cint(dev.enabled):
 		frappe.local.response.http_status_code = 403
 		frappe.throw(_("Mobile device is blocked or disabled."), exc=frappe.PermissionError, title="DEVICE_BLOCKED")
 
-	frappe.set_user(session.user)
-	frappe.local.mobile_session = session
-	frappe.db.set_value("Mobile Session", session.name, "last_used_at", now_datetime(), update_modified=False)
+	site_epoch = cint(frappe.db.get_single_value("Primers Mobile Settings", "session_epoch") or 1)
+	if dev.status != "ACTIVE" or cint(dev.session_epoch or 1) != site_epoch:
+		frappe.local.response.http_status_code = 401
+		frappe.throw(_revoked_message(dev.status_reason), exc=frappe.AuthenticationError, title="SESSION_REVOKED")
+
+	if dev.access_expires_at and get_datetime(dev.access_expires_at) <= now_datetime():
+		frappe.local.response.http_status_code = 401
+		frappe.throw(_("Mobile session has expired."), exc=frappe.AuthenticationError, title="ACCESS_TOKEN_EXPIRED")
+
+	if not frappe.db.get_value("User", dev.user, "enabled"):
+		frappe.local.response.http_status_code = 401
+		frappe.throw(_("User account is disabled."), exc=frappe.AuthenticationError, title="SESSION_REVOKED")
+
+	frappe.set_user(dev.user)
+	frappe.local.mobile_session = frappe._dict(
+		{
+			"name": dev.name,
+			"device": dev.name,
+			"device_id": dev.device_id,
+			"user": dev.user,
+		}
+	)
+
+	# Throttle last_seen_at updates to at most once per minute
+	now = now_datetime()
+	if not dev.last_seen_at or (now - get_datetime(dev.last_seen_at)).total_seconds() >= 60:
+		frappe.db.set_value("Mobile Device", dev.name, "last_seen_at", now, update_modified=False)
 
 
-def issue_session(user: str, device_id: str, platform: str, app_version_code: int | None, device_name: str | None = None) -> dict[str, Any]:
+def issue_session(
+	user: str,
+	device_id: str,
+	platform: str,
+	app_version_code: int | None,
+	device_name: str | None = None,
+) -> dict[str, Any]:
+	_rate_limit_check("issue", f"{user}:{device_id}")
+
 	settings = frappe.get_single("Primers Mobile Settings")
 	if not settings.enabled:
 		frappe.throw(_("Mobile access is not enabled."), exc=frappe.PermissionError, title="FEATURE_DISABLED")
+
 	from primer_mobile.core.access import resolve_profile
 
 	if not resolve_profile(user):
-		frappe.throw(_("You do not have mobile access."), exc=frappe.PermissionError, title="NO_ACCESS_PROFILE")
+		frappe.throw(_("You do not have mobile access."), exc=frappe.PermissionError, title="NO_PROFILE")
 	if not device_id or len(device_id) > 140:
 		frappe.throw(_("A valid device identifier is required."), exc=frappe.ValidationError, title="INVALID_DEVICE_ID")
 	if platform not in {"ANDROID", "IOS"}:
 		frappe.throw(_("Unsupported mobile platform."), exc=frappe.ValidationError, title="INVALID_PLATFORM")
 
 	device_name = (device_name or "")[:140]
-	device = frappe.db.get_value("Mobile Device", {"device_id": device_id}, ["name", "user", "enabled"], as_dict=True)
-	if device and device.user != user:
-		frappe.throw(_("This device is already bound to another user."), exc=frappe.PermissionError, title="DEVICE_USER_MISMATCH")
-	if device and not cint(device.enabled):
-		frappe.local.response.http_status_code = 403
-		frappe.throw(_("This device has been revoked or blocked."), exc=frappe.PermissionError, title="DEVICE_BLOCKED")
-
-	if not device:
-		active = frappe.db.count("Mobile Device", {"user": user, "enabled": 1})
-		if active >= cint(settings.max_active_devices_per_user or 3):
-			frappe.throw(_("Maximum active devices reached."), exc=frappe.PermissionError, title="MAX_DEVICES_REACHED")
-		device_doc = frappe.get_doc({
-			"doctype": "Mobile Device",
-			"device_id": device_id,
-			"user": user,
-			"enabled": 1,
-			"platform": platform,
-			"app_version_code": app_version_code,
-			"device_name": device_name,
-			"last_seen_at": now_datetime(),
-		})
-		device_doc.insert(ignore_permissions=True)
-		target_device_name = device_doc.name
-	else:
-		target_device_name = device.get("name") if isinstance(device, dict) else device.name
-		frappe.db.set_value(
-			"Mobile Device",
-			target_device_name,
-			{"app_version_code": app_version_code, "device_name": device_name, "last_seen_at": now_datetime()},
-			update_modified=False,
-		)
+	now = now_datetime()
+	site_epoch = cint(settings.session_epoch or 1)
 
 	access_token = frappe.generate_hash(length=64)
 	refresh_token = frappe.generate_hash(length=64)
 
-	ttl_min = cint(settings.access_token_ttl_minutes) or 30
-	access_expires = add_to_date(now_datetime(), minutes=ttl_min)
+	ttl_min = cint(settings.access_token_ttl_minutes) or 60
+	access_expires = add_to_date(now, minutes=ttl_min)
 
 	ttl_days = cint(settings.refresh_token_ttl_days)
-	# 0 means never expires (sliding session)
-	refresh_expires = add_to_date(now_datetime(), days=ttl_days) if ttl_days > 0 else None
+	refresh_expires = add_to_date(now, days=ttl_days) if ttl_days > 0 else None
 
-	session_doc = frappe.get_doc({
-		"doctype": "Mobile Session",
-		"user": user,
-		"device": target_device_name,
-		"enabled": 1,
+	# Enforce unique (user, device_id)
+	device = frappe.db.get_value(
+		"Mobile Device",
+		{"user": user, "device_id": device_id},
+		["name", "enabled"],
+		as_dict=True,
+	)
+	if device and not cint(device.enabled):
+		frappe.local.response.http_status_code = 403
+		frappe.throw(_("This device has been revoked or blocked."), exc=frappe.PermissionError, title="DEVICE_BLOCKED")
+
+	# Enforce max active devices per user by revoking oldest active devices
+	max_devices = cint(settings.max_active_devices_per_user or 2)
+	other_active = frappe.get_all(
+		"Mobile Device",
+		filters={"user": user, "enabled": 1, "status": "ACTIVE", "device_id": ["!=", device_id]},
+		fields=["name"],
+		order_by="last_seen_at asc, creation asc",
+	)
+	while len(other_active) >= max_devices:
+		oldest = other_active.pop(0)
+		frappe.db.set_value(
+			"Mobile Device",
+			oldest.name,
+			{
+				"status": "REVOKED",
+				"status_reason": "DEVICE_LIMIT",
+				"revoked_at": now,
+				"access_token_hash": "",
+				"refresh_token_hash": "",
+				"previous_refresh_token_hash": "",
+				"previous_refresh_valid_until": None,
+			},
+			update_modified=False,
+		)
+
+	token_fields = {
+		"platform": platform,
+		"app_version_code": app_version_code,
+		"device_name": device_name,
+		"status": "ACTIVE",
+		"status_reason": "",
 		"access_token_hash": _digest(access_token),
 		"refresh_token_hash": _digest(refresh_token),
 		"access_expires_at": access_expires,
 		"refresh_expires_at": refresh_expires,
-		"last_used_at": now_datetime(),
-	})
-	session_doc.insert(ignore_permissions=True)
+		"previous_refresh_token_hash": "",
+		"previous_refresh_valid_until": None,
+		"session_epoch": site_epoch,
+		"session_started_at": now,
+		"last_seen_at": now,
+		"last_refresh_at": now,
+		"revoked_at": None,
+	}
+
+	if not device:
+		device_doc = frappe.get_doc(
+			{
+				"doctype": "Mobile Device",
+				"user": user,
+				"device_id": device_id,
+				"enabled": 1,
+				**token_fields,
+			}
+		)
+		device_doc.insert(ignore_permissions=True)
+	else:
+		frappe.db.set_value("Mobile Device", device.name, token_fields, update_modified=False)
 
 	return {
 		"access_token": access_token,
 		"refresh_token": refresh_token,
 		"access_expires_at": access_expires.isoformat() + "Z" if hasattr(access_expires, "isoformat") else str(access_expires),
-		"refresh_expires_at": refresh_expires.isoformat() + "Z" if (refresh_expires and hasattr(refresh_expires, "isoformat")) else (str(refresh_expires) if refresh_expires else None),
+		"refresh_expires_at": (
+			refresh_expires.isoformat() + "Z"
+			if (refresh_expires and hasattr(refresh_expires, "isoformat"))
+			else (str(refresh_expires) if refresh_expires else None)
+		),
 		"device_id": device_id,
 	}
 
@@ -156,48 +243,143 @@ def rotate_refresh_session(refresh_token: str, device_id: str) -> dict[str, Any]
 		frappe.local.response.http_status_code = 401
 		frappe.throw(_("Refresh token and device identifier are required."), exc=frappe.AuthenticationError, title="REFRESH_INVALID")
 
-	sessions = frappe.get_all(
-		"Mobile Session",
-		filters={"refresh_token_hash": _digest(refresh_token)},
-		fields=["name", "user", "device", "refresh_expires_at", "enabled"],
-		limit_page_length=1,
-	)
-	if not sessions:
+	_rate_limit_check("refresh", device_id)
+	token_hash = _digest(refresh_token)
+	now = now_datetime()
+
+	fields = [
+		"name",
+		"user",
+		"device_id",
+		"enabled",
+		"status",
+		"status_reason",
+		"refresh_token_hash",
+		"refresh_expires_at",
+		"previous_refresh_token_hash",
+		"previous_refresh_valid_until",
+		"session_epoch",
+	]
+
+	devices = frappe.get_all("Mobile Device", filters={"refresh_token_hash": token_hash}, fields=fields, limit_page_length=1)
+	used_previous = False
+	if not devices:
+		devices = frappe.get_all(
+			"Mobile Device",
+			filters={"previous_refresh_token_hash": token_hash},
+			fields=fields,
+			limit_page_length=1,
+		)
+		used_previous = bool(devices)
+
+	if not devices:
 		frappe.local.response.http_status_code = 401
 		frappe.throw(_("Invalid refresh token."), exc=frappe.AuthenticationError, title="REFRESH_INVALID")
 
-	session = sessions[0]
-	if not cint(session.enabled):
-		frappe.local.response.http_status_code = 401
-		frappe.throw(_("Mobile session has been revoked."), exc=frappe.AuthenticationError, title="SESSION_REVOKED")
-
-	device = frappe.db.get_value("Mobile Device", session.device, ["device_id", "enabled", "platform", "app_version_code", "device_name"], as_dict=True)
-	if not device or device.device_id != device_id:
+	dev = devices[0]
+	if dev.device_id != device_id:
 		frappe.local.response.http_status_code = 401
 		frappe.throw(_("Device identifier mismatch."), exc=frappe.AuthenticationError, title="REFRESH_INVALID")
 
-	if not cint(device.enabled):
+	if not cint(dev.enabled):
 		frappe.local.response.http_status_code = 403
 		frappe.throw(_("Mobile device has been disabled or blocked."), exc=frappe.PermissionError, title="DEVICE_BLOCKED")
 
-	if session.refresh_expires_at and get_datetime(session.refresh_expires_at) <= now_datetime():
-		frappe.db.set_value("Mobile Session", session.name, "enabled", 0, update_modified=False)
+	site_epoch = cint(frappe.db.get_single_value("Primers Mobile Settings", "session_epoch") or 1)
+	if dev.status != "ACTIVE" or cint(dev.session_epoch or 1) != site_epoch:
+		frappe.local.response.http_status_code = 401
+		frappe.throw(_revoked_message(dev.status_reason), exc=frappe.AuthenticationError, title="SESSION_REVOKED")
+
+	if used_previous:
+		if not dev.previous_refresh_valid_until or get_datetime(dev.previous_refresh_valid_until) < now:
+			# Token presented after grace period -> suspected replay; revoke session
+			frappe.db.set_value(
+				"Mobile Device",
+				dev.name,
+				{
+					"status": "REVOKED",
+					"status_reason": "REUSE_DETECTED",
+					"revoked_at": now,
+					"access_token_hash": "",
+					"refresh_token_hash": "",
+					"previous_refresh_token_hash": "",
+					"previous_refresh_valid_until": None,
+				},
+				update_modified=False,
+			)
+			frappe.local.response.http_status_code = 401
+			frappe.throw(_("Refresh token reuse detected. Please log in again."), exc=frappe.AuthenticationError, title="SESSION_REVOKED")
+
+	if dev.refresh_expires_at and get_datetime(dev.refresh_expires_at) <= now:
+		frappe.db.set_value(
+			"Mobile Device",
+			dev.name,
+			{
+				"status": "REVOKED",
+				"status_reason": "REFRESH_EXPIRED",
+				"revoked_at": now,
+				"access_token_hash": "",
+				"refresh_token_hash": "",
+			},
+			update_modified=False,
+		)
 		frappe.local.response.http_status_code = 401
 		frappe.throw(_("Refresh session has expired."), exc=frappe.AuthenticationError, title="REFRESH_INVALID")
 
-	# Invalidate old session immediately on rotation
-	frappe.db.set_value("Mobile Session", session.name, "enabled", 0, update_modified=False)
+	settings = frappe.get_single("Primers Mobile Settings")
+	new_access = frappe.generate_hash(length=64)
+	new_refresh = frappe.generate_hash(length=64)
 
-	return issue_session(
-		user=session.user,
-		device_id=device_id,
-		platform=device.get("platform") or "ANDROID",
-		app_version_code=device.get("app_version_code"),
-		device_name=device.get("device_name"),
+	ttl_min = cint(settings.access_token_ttl_minutes) or 60
+	access_expires = add_to_date(now, minutes=ttl_min)
+
+	ttl_days = cint(settings.refresh_token_ttl_days)
+	refresh_expires = add_to_date(now, days=ttl_days) if ttl_days > 0 else None
+
+	frappe.db.set_value(
+		"Mobile Device",
+		dev.name,
+		{
+			"access_token_hash": _digest(new_access),
+			"access_expires_at": access_expires,
+			"refresh_token_hash": _digest(new_refresh),
+			"refresh_expires_at": refresh_expires,
+			"previous_refresh_token_hash": dev.refresh_token_hash,
+			"previous_refresh_valid_until": add_to_date(now, seconds=REFRESH_GRACE_SECONDS),
+			"last_seen_at": now,
+			"last_refresh_at": now,
+		},
+		update_modified=False,
 	)
+
+	return {
+		"access_token": new_access,
+		"refresh_token": new_refresh,
+		"access_expires_at": access_expires.isoformat() + "Z" if hasattr(access_expires, "isoformat") else str(access_expires),
+		"refresh_expires_at": (
+			refresh_expires.isoformat() + "Z"
+			if (refresh_expires and hasattr(refresh_expires, "isoformat"))
+			else (str(refresh_expires) if refresh_expires else None)
+		),
+		"device_id": device_id,
+	}
 
 
 def revoke_current_session() -> None:
 	session = getattr(frappe.local, "mobile_session", None)
-	if session:
-		frappe.db.set_value("Mobile Session", session.name, {"enabled": 0, "revoked_at": now_datetime()}, update_modified=False)
+	if session and frappe.db.exists("Mobile Device", session.get("device") or session.get("name")):
+		target = session.get("device") or session.get("name")
+		frappe.db.set_value(
+			"Mobile Device",
+			target,
+			{
+				"status": "SIGNED_OUT",
+				"status_reason": "USER_LOGOUT",
+				"revoked_at": now_datetime(),
+				"access_token_hash": "",
+				"refresh_token_hash": "",
+				"previous_refresh_token_hash": "",
+				"previous_refresh_valid_until": None,
+			},
+			update_modified=False,
+		)
