@@ -195,6 +195,37 @@ def resolve_checkin_policy(employee: dict | None, profile: dict | None) -> dict 
 	return get_checkin_policy(profile)
 
 
+def _user_can_access_view(cfg: dict, user: str, entitled_keys: set[str]) -> bool:
+	"""Check whether user has permission to view a configured DocType or Report."""
+	try:
+		if cfg.get("required_feature") and cfg["required_feature"] not in entitled_keys:
+			return False
+
+		view_type = cfg.get("view_type") or "DocType"
+		if view_type == "DocType":
+			target_dt = cfg.get("target_doctype")
+			return bool(target_dt and frappe.has_permission(target_dt, "read", user=user))
+
+		if view_type == "Report":
+			target_rep = cfg.get("target_report")
+			if not target_rep or not frappe.db.exists("Report", target_rep):
+				return False
+			rep = frappe.get_doc("Report", target_rep)
+			if cint(rep.disabled):
+				return False
+			if rep.ref_doctype and not frappe.has_permission(rep.ref_doctype, "read", user=user):
+				return False
+			rep_roles = {r.role for r in (rep.get("roles") or []) if r.role}
+			if rep_roles:
+				user_roles = set(frappe.get_roles(user))
+				if "System Manager" not in user_roles and not (user_roles & rep_roles):
+					return False
+			return True
+	except Exception:
+		return False
+	return False
+
+
 def get_user_roles_flags(user: str) -> dict[str, bool]:
 	"""Derive boolean role flags for the user."""
 	roles = set(frappe.get_roles(user))
@@ -279,11 +310,47 @@ def bootstrap(user: str) -> dict:
 
 	prefs = get_notification_prefs(user)
 
-	doc_configs = frappe.get_all(
+	# Dynamic read-only DocType & Report views permitted for this user
+	raw_doc_configs = frappe.get_all(
 		"Mobile Doc Config",
-		filters={"enabled": 1, "release_state": ["!=", "HIDDEN"]},
-		fields=["config_key", "module_key", "label_ar", "label_en", "icon"],
+		filters={"enabled": 1, "release_state": "AVAILABLE"},
+		fields=[
+			"config_key",
+			"view_type",
+			"module_key",
+			"label_ar",
+			"label_en",
+			"icon",
+			"target_doctype",
+			"target_report",
+			"required_feature",
+			"sort_order",
+			"title_field",
+			"subtitle_field",
+			"status_field",
+			"amount_field",
+		],
+		order_by="sort_order asc, creation asc",
 	)
+	doc_configs = [
+		{
+			"config_key": cfg.config_key,
+			"view_type": cfg.view_type or "DocType",
+			"module_key": cfg.module_key or "other",
+			"label_ar": cfg.label_ar or cfg.label_en or cfg.config_key,
+			"label_en": cfg.label_en or cfg.config_key,
+			"icon": cfg.icon or ("bar_chart" if cfg.view_type == "Report" else "description"),
+			"target_doctype": cfg.target_doctype,
+			"target_report": cfg.target_report,
+			"sort_order": cint(cfg.sort_order or 10),
+			"title_field": cfg.title_field or "name",
+			"subtitle_field": cfg.subtitle_field,
+			"status_field": cfg.status_field,
+			"amount_field": cfg.amount_field,
+		}
+		for cfg in raw_doc_configs
+		if _user_can_access_view(cfg, user, entitled_keys)
+	]
 
 	kpis = frappe.get_all(
 		"Mobile KPI",

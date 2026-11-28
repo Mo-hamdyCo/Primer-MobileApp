@@ -92,3 +92,19 @@
 - **`Mobile Notification Category`**: تصنيفات الإشعارات (`approvals`, `leave_status`, `payroll`, ...).
 - **`Mobile Approval Source`**: المستندات المفعّلة في شاشة الاعتمادات (`Leave Application`, ...).
 - **السجلات التقنية (للقراءة فقط):** `Mobile Checkin Attempt` (كل محاولات الحضور المقبولة والمرفوضة)، `Mobile Push Log`، `Mobile Notification`، `Mobile Temporary Upload`، `Mobile Idempotency Record`.
+
+---
+
+## 7. `Mobile Doc Config` — شاشات وتقارير الموبايل (قراءة فقط)
+تتيح للأدمن إظهار أو إخفاء أي مستند (`DocType`) أو تقرير (`Report`) في تطبيق الهاتف فوراً حسب صلاحيات كل مستخدم في Frappe.
+
+| Field | Type | Purpose / الغرض | Filled By | Default | Example |
+|---|---|---|---|---|---|
+| `view_type` | Select | نوع العرض (`DocType` أو `Report`) | Admin | `DocType` | `DocType` |
+| `target_doctype` | Link | المستند المستهدف (يظهر عند اختيار `DocType`) | Admin | — | `Sales Invoice` |
+| `target_report` | Link | التقرير المستهدف (يظهر عند اختيار `Report`) | Admin | — | `Accounts Receivable` |
+| `enabled` / `release_state` | Check / Select | تفعيل أو إخفاء الشاشة فوراً في الهاتف | Admin | `1` / `AVAILABLE` | `AVAILABLE` |
+| `module_key` | Select | القسم الظاهر تحته (`sales`, `purchase`, `accounts`, `stock`, `hr`, `reports`, `other`) | Admin | `sales` | `sales` |
+| `label_ar` / `label_en` | Data | الاسم الظاهر للموظف بالعربية والإنجليزية | Admin | Auto | `فواتير المبيعات` |
+| `title_field` / `subtitle_field` / `status_field` / `amount_field` | Data | حقول البطاقة في القائمة (تُقترح تلقائياً) | Auto/Admin | `name` | `customer_name`, `grand_total` |
+| `detail_fields` / `base_filters_json` / `max_rows` | Small Text / Int | تخصيص حقول التفاصيل أو فلاتر ثابتة أو حد الصفوف | Admin | `100` | `{"docstatus": 1}` |

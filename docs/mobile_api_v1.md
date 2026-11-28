@@ -139,3 +139,7 @@ interface Envelope<T> {
 - `bootstrap` now returns error code `NO_PROFILE` (HTTP 403) when no profile matches the user.
 - Session rotation includes a 120-second grace window on the previous refresh token and revokes sessions with `REUSE_DETECTED` if reused after grace.
 - Exceeding `max_active_devices_per_user` revokes the oldest active device (`DEVICE_LIMIT` / `SESSION_REVOKED`).
+
+| `modules.list_docs` | GET/POST | Paginated read-only records for a configured `Mobile Doc Config` (`doc_key`, `search`, `page`, `page_size`) |
+| `modules.get_doc` | GET/POST | Safe read-only single document fields & child tables (`doc_key`, `name`) |
+| `modules.run_report` | GET/POST | Executes a configured `Report` read-only with normalized `columns`, `rows`, `report_summary` |

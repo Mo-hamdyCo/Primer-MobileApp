@@ -18,7 +18,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Setup",
-   "link_count": 4,
+   "link_count": 5,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -49,6 +49,16 @@
    "label": "Mobile Locations",
    "link_count": 0,
    "link_to": "Mobile Location",
+   "link_type": "DocType",
+   "onboard": 1,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Mobile Doc Configs",
+   "link_count": 0,
+   "link_to": "Mobile Doc Config",
    "link_type": "DocType",
    "onboard": 1,
    "type": "Link"
@@ -186,6 +196,13 @@
    "doc_view": "List",
    "label": "Locations",
    "link_to": "Mobile Location",
+   "type": "DocType"
+  },
+  {
+   "color": "Cyan",
+   "doc_view": "List",
+   "label": "Documents & Reports",
+   "link_to": "Mobile Doc Config",
    "type": "DocType"
   },
   {
