@@ -59,3 +59,16 @@ bench restart
 ```bash
 bash apps/primer_mobile/scripts/smoke_api.sh https://primers.cloud "<user>" "<password>"
 ```
+
+---
+
+## 6. Session Expiry Settings (Persistent Login)
+
+Configured in **Primers Mobile Settings** and Frappe core:
+
+- **Primers Mobile Settings → `access_token_ttl_minutes`**: Short-lived bearer lifetime (default `60` min). The Flutter client refreshes silently via `POST primer_mobile.api.v1.auth.refresh` on HTTP `401` (single-flight).
+- **Primers Mobile Settings → `refresh_token_ttl_days`**: Refresh lifetime in days (`0` = never expires while the device stays active; set to `0` by `v1_1` migration). Rotating refresh tokens keep a short grace window (`REFRESH_GRACE_SECONDS`) and revoke on replay.
+- **Primers Mobile Settings → `session_epoch`**: Incrementing this integer immediately invalidates all mobile sessions across all devices.
+- **Mobile Device (`enabled` / `status`)**: Revoke or block a single phone from Desk using `primer_mobile.api.v1.admin.block_device` or `force_relogin`.
+- **Frappe System Settings → `session_expiry`**: Affects only the short-lived `sid` cookie during native `/api/method/login` + `issue_session` exchange; it does NOT expire mobile bearer/refresh tokens.
+- **User (`enabled`)**: Checked on every bearer and refresh call (`SESSION_REVOKED` if disabled).

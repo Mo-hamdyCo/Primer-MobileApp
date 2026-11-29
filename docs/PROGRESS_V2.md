@@ -57,3 +57,8 @@
 - [x] P6.5 Added `### Before deploy` section to `README.md`
 - [x] P6.6 `python scripts/preflight.py` → PASSED — no errors; `compileall` OK
 - [x] P6.7 Local commit
+
+## Phase 7 & 8 — Persistent Login & Auto Location Check-in
+- [x] Single-flight `SessionRefresher.shared`, startup `DioClient.configure` + `setDeviceId` in splash, `LoginScreen` mounted guards
+- [x] Auto-location in `CheckinScreen.didChangeDependencies`, `deniedForever` dialog -> app settings, timeout -> last-known fallback, accuracy/mock client guard, Arabic error mapping + ARB regen
+- [x] Appended Session Expiry Settings to `docs/BACKEND_RUN_STEPS.md`
