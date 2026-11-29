@@ -62,3 +62,9 @@
 - [x] Single-flight `SessionRefresher.shared`, startup `DioClient.configure` + `setDeviceId` in splash, `LoginScreen` mounted guards
 - [x] Auto-location in `CheckinScreen.didChangeDependencies`, `deniedForever` dialog -> app settings, timeout -> last-known fallback, accuracy/mock client guard, Arabic error mapping + ARB regen
 - [x] Appended Session Expiry Settings to `docs/BACKEND_RUN_STEPS.md`
+
+## Phase 4 (Polish) & Phase 5 (Glass Side Drawer)
+- [x] Optimized single logo `assets/branding/primers_logo.png` (320x320 transparent PNG, 166,200 bytes)
+- [x] Created `PrimersLoader` (1.1s loop, reduce-motion support, replaces all `CircularProgressIndicator` & `SkeletonList`/`HomeScreen` loaders via `AppLoadingView` & `skeleton_box.dart`)
+- [x] Updated `AppTheme` (dark & light WCAG AA logo-derived cyan/green palettes, unified ripple/pressed states, transparent `drawerTheme`) and `AppMotion` (`160–190ms` transitions)
+- [x] Added `PrimersGlassDrawer` (`BackdropFilter` blur 14, low-RAM/API<29/reduce-motion solid fallback, project/profile details, search, Home, lazy Modules->DocTypes->Reports tree with `SharedPreferences` cache + refresh + `PrimersLoader` states, Settings, Logout)
