@@ -311,46 +311,52 @@ def bootstrap(user: str) -> dict:
 	prefs = get_notification_prefs(user)
 
 	# Dynamic read-only DocType & Report views permitted for this user
-	raw_doc_configs = frappe.get_all(
-		"Mobile Doc Config",
-		filters={"enabled": 1, "release_state": "AVAILABLE"},
-		fields=[
-			"config_key",
-			"view_type",
-			"module_key",
-			"label_ar",
-			"label_en",
-			"icon",
-			"target_doctype",
-			"target_report",
-			"required_feature",
-			"sort_order",
-			"title_field",
-			"subtitle_field",
-			"status_field",
-			"amount_field",
-		],
-		order_by="sort_order asc, creation asc",
-	)
-	doc_configs = [
-		{
-			"config_key": cfg.config_key,
-			"view_type": cfg.view_type or "DocType",
-			"module_key": cfg.module_key or "other",
-			"label_ar": cfg.label_ar or cfg.label_en or cfg.config_key,
-			"label_en": cfg.label_en or cfg.config_key,
-			"icon": cfg.icon or ("bar_chart" if cfg.view_type == "Report" else "description"),
-			"target_doctype": cfg.target_doctype,
-			"target_report": cfg.target_report,
-			"sort_order": cint(cfg.sort_order or 10),
-			"title_field": cfg.title_field or "name",
-			"subtitle_field": cfg.subtitle_field,
-			"status_field": cfg.status_field,
-			"amount_field": cfg.amount_field,
-		}
-		for cfg in raw_doc_configs
-		if _user_can_access_view(cfg, user, entitled_keys)
-	]
+	doc_configs = []
+	try:
+		if frappe.db.table_exists("Mobile Doc Config"):
+			raw_doc_configs = frappe.get_all(
+				"Mobile Doc Config",
+				filters={"enabled": 1, "release_state": "AVAILABLE"},
+				fields=[
+					"config_key",
+					"view_type",
+					"module_key",
+					"label_ar",
+					"label_en",
+					"icon",
+					"target_doctype",
+					"target_report",
+					"required_feature",
+					"sort_order",
+					"title_field",
+					"subtitle_field",
+					"status_field",
+					"amount_field",
+				],
+				order_by="sort_order asc, creation asc",
+			)
+			doc_configs = [
+				{
+					"config_key": cfg.config_key,
+					"view_type": cfg.view_type or "DocType",
+					"module_key": cfg.module_key or "other",
+					"label_ar": cfg.label_ar or cfg.label_en or cfg.config_key,
+					"label_en": cfg.label_en or cfg.config_key,
+					"icon": cfg.icon or ("bar_chart" if cfg.view_type == "Report" else "description"),
+					"target_doctype": cfg.target_doctype,
+					"target_report": cfg.target_report,
+					"sort_order": cint(cfg.sort_order or 10),
+					"title_field": cfg.title_field or "name",
+					"subtitle_field": cfg.subtitle_field,
+					"status_field": cfg.status_field,
+					"amount_field": cfg.amount_field,
+				}
+				for cfg in raw_doc_configs
+				if _user_can_access_view(cfg, user, entitled_keys)
+			]
+	except Exception:
+		frappe.log_error(title="primer_mobile bootstrap doc_configs", message=frappe.get_traceback())
+		doc_configs = []
 
 	kpis = frappe.get_all(
 		"Mobile KPI",

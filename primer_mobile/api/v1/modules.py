@@ -79,13 +79,17 @@ def _resolve_view_config(doc_key: str, expected_view_type: str | None = None):
 	return cfg
 
 
-def _is_valid_field(meta, fieldname: str | None) -> bool:
+def _is_valid_field(meta, fieldname: str | None, permitted_levels: set[int] | None = None) -> bool:
 	if not fieldname:
 		return False
 	if fieldname in _STANDARD_FIELDS:
 		return True
 	df = meta.get_field(fieldname)
-	return bool(df and df.fieldtype not in _EXCLUDED_FIELDTYPES and df.fieldtype != "Table")
+	if not df or df.fieldtype in _EXCLUDED_FIELDTYPES or df.fieldtype == "Table":
+		return False
+	if permitted_levels is not None and cint(df.permlevel) not in permitted_levels:
+		return False
+	return True
 
 
 @frappe.whitelist(methods=["POST"])
@@ -127,7 +131,7 @@ def get_kpis(module: str) -> dict:
 
 @frappe.whitelist(methods=["GET", "POST"])
 def list_docs(
-	doc_key: str,
+	doc_key: str | None = None,
 	module: str | None = None,
 	search: str | None = None,
 	filters: dict | str | None = None,
@@ -135,14 +139,23 @@ def list_docs(
 	page_size: int = 20,
 ) -> dict:
 	"""Fetch paginated read-only document list governed by user permissions."""
+	if not doc_key:
+		frappe.local.response.http_status_code = 400
+		frappe.throw(_("Missing doc_key parameter."), frappe.ValidationError, title="MISSING_DOC_KEY")
+
 	cfg = _resolve_view_config(doc_key, expected_view_type="DocType")
 
 	target_dt = cfg.target_doctype
+	if not target_dt or not frappe.db.exists("DocType", target_dt):
+		frappe.local.response.http_status_code = 404
+		frappe.throw(_("DocType not found: {0}").format(target_dt or doc_key), frappe.DoesNotExistError, title="NOT_FOUND")
+
 	if not frappe.has_permission(target_dt, "read"):
 		frappe.local.response.http_status_code = 403
-		frappe.throw(_("You do not have permission to view {0}.").format(target_dt), title="PERMISSION_DENIED")
+		frappe.throw(_("You do not have permission to view {0}.").format(target_dt), frappe.PermissionError, title="PERMISSION_DENIED")
 
 	meta = frappe.get_meta(target_dt)
+	permitted_levels = set(frappe.perm.get_permlevel_access(target_dt, "read")) if hasattr(frappe, "perm") else {0}
 	page = max(cint(page), 1)
 	page_size = min(max(cint(page_size or cfg.default_page_size or 20), 1), 50)
 
@@ -169,43 +182,57 @@ def list_docs(
 
 	combined_filters = {**base_filters, **extra_filters}
 
-	title_field = cfg.title_field if _is_valid_field(meta, cfg.title_field) else "name"
-	subtitle_field = cfg.subtitle_field if _is_valid_field(meta, cfg.subtitle_field) else None
-	status_field = cfg.status_field if _is_valid_field(meta, cfg.status_field) else None
-	amount_field = cfg.amount_field if _is_valid_field(meta, cfg.amount_field) else None
-	currency_field = "currency" if _is_valid_field(meta, "currency") else None
-	sort_field = cfg.allowed_sort_field if _is_valid_field(meta, cfg.allowed_sort_field) else "modified"
+	title_field = cfg.title_field if _is_valid_field(meta, cfg.title_field, permitted_levels) else "name"
+	subtitle_field = cfg.subtitle_field if _is_valid_field(meta, cfg.subtitle_field, permitted_levels) else None
+	status_field = cfg.status_field if _is_valid_field(meta, cfg.status_field, permitted_levels) else None
+	amount_field = cfg.amount_field if _is_valid_field(meta, cfg.amount_field, permitted_levels) else None
+	currency_field = "currency" if _is_valid_field(meta, "currency", permitted_levels) else None
+	sort_field = cfg.allowed_sort_field if _is_valid_field(meta, cfg.allowed_sort_field, permitted_levels) else "modified"
+	if not sort_field.isidentifier():
+		sort_field = "modified"
 
 	fields = ["name"]
 	for fn in (title_field, subtitle_field, status_field, amount_field, currency_field):
 		if fn and fn not in fields:
 			fields.append(fn)
 
-	or_filters = None
-	clean_search = (search or "").strip()
-	if clean_search:
-		or_filters = [["name", "like", f"%{clean_search}%"]]
-		if title_field and title_field != "name":
-			or_filters.append([title_field, "like", f"%{clean_search}%"])
-		if subtitle_field and subtitle_field != "name":
-			or_filters.append([subtitle_field, "like", f"%{clean_search}%"])
+	try:
+		if cint(meta.issingle):
+			single_doc = frappe.get_single(target_dt)
+			rows = [frappe._dict({fn: single_doc.get(fn) for fn in fields})]
+		else:
+			or_filters = None
+			clean_search = (search or "").strip()
+			if clean_search:
+				or_filters = [["name", "like", f"%{clean_search}%"]]
+				if title_field and title_field != "name":
+					or_filters.append([title_field, "like", f"%{clean_search}%"])
+				if subtitle_field and subtitle_field != "name":
+					or_filters.append([subtitle_field, "like", f"%{clean_search}%"])
 
-	rows = frappe.get_list(
-		target_dt,
-		filters=combined_filters,
-		or_filters=or_filters,
-		fields=fields,
-		order_by=f"`{sort_field}` desc",
-		start=(page - 1) * page_size,
-		page_length=page_size + 1,
-	)
+			rows = frappe.get_list(
+				target_dt,
+				filters=combined_filters,
+				or_filters=or_filters,
+				fields=fields,
+				order_by=f"{sort_field} desc",
+				start=(page - 1) * page_size,
+				page_length=page_size + 1,
+			)
+	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError):
+		raise
+	except Exception as exc:
+		frappe.log_error(title=f"primer_mobile list_docs failed: {doc_key}", message=frappe.get_traceback())
+		frappe.local.response.http_status_code = 400
+		frappe.throw(_("Unable to load records: {0}").format(str(exc)), frappe.ValidationError, title="LIST_DOCS_FAILED")
 
 	formatted_rows = []
 	for r in rows[:page_size]:
+		row_name = r.get("name") or target_dt
 		formatted_rows.append(
 			{
-				"name": r.name,
-				"title": r.get(title_field) or r.name,
+				"name": row_name,
+				"title": r.get(title_field) or row_name,
 				"subtitle": r.get(subtitle_field) if subtitle_field else None,
 				"status": r.get(status_field) if status_field else None,
 				"amount": r.get(amount_field) if amount_field else None,
@@ -234,19 +261,34 @@ def list_docs(
 
 
 @frappe.whitelist(methods=["GET", "POST"])
-def get_doc(doc_key: str, name: str, module: str | None = None) -> dict:
+def get_doc(doc_key: str | None = None, name: str | None = None, module: str | None = None) -> dict:
 	"""Fetch single read-only document details with safe field filtering."""
+	if not doc_key or not name:
+		frappe.local.response.http_status_code = 400
+		frappe.throw(_("Missing doc_key or document name."), frappe.ValidationError, title="MISSING_PARAMS")
+
 	cfg = _resolve_view_config(doc_key, expected_view_type="DocType")
 
 	target_dt = cfg.target_doctype
+	if not target_dt or not frappe.db.exists("DocType", target_dt):
+		frappe.local.response.http_status_code = 404
+		frappe.throw(_("DocType not found."), frappe.DoesNotExistError, title="NOT_FOUND")
+
 	if not frappe.has_permission(target_dt, "read"):
 		frappe.local.response.http_status_code = 403
-		frappe.throw(_("Permission denied."), title="PERMISSION_DENIED")
+		frappe.throw(_("Permission denied."), frappe.PermissionError, title="PERMISSION_DENIED")
 
-	doc = frappe.get_doc(target_dt, name)
-	if not doc.has_permission("read"):
-		frappe.local.response.http_status_code = 403
-		frappe.throw(_("Permission denied."), title="PERMISSION_DENIED")
+	try:
+		doc = frappe.get_doc(target_dt, name)
+		if not doc.has_permission("read"):
+			frappe.local.response.http_status_code = 403
+			frappe.throw(_("Permission denied."), frappe.PermissionError, title="PERMISSION_DENIED")
+	except (frappe.PermissionError, frappe.DoesNotExistError, frappe.ValidationError):
+		raise
+	except Exception as exc:
+		frappe.log_error(title=f"primer_mobile get_doc failed: {doc_key}", message=frappe.get_traceback())
+		frappe.local.response.http_status_code = 400
+		frappe.throw(_("Unable to read document: {0}").format(str(exc)), frappe.ValidationError, title="DOC_READ_FAILED")
 
 	meta = frappe.get_meta(target_dt)
 	permitted_levels = set(doc.get_permlevel_access("read"))
@@ -281,10 +323,15 @@ def get_doc(doc_key: str, name: str, module: str | None = None) -> dict:
 
 		val = doc.get(df.fieldname)
 		if df.fieldtype == "Table":
+			if not df.options:
+				continue
 			child_rows = val or []
 			if not child_rows:
 				continue
-			child_meta = frappe.get_meta(df.options)
+			try:
+				child_meta = frappe.get_meta(df.options)
+			except Exception:
+				continue
 			child_cols = [
 				{"fieldname": cdf.fieldname, "label": _(cdf.label or cdf.fieldname), "fieldtype": cdf.fieldtype}
 				for cdf in child_meta.fields
@@ -345,27 +392,36 @@ def get_doc(doc_key: str, name: str, module: str | None = None) -> dict:
 
 
 @frappe.whitelist(methods=["GET", "POST"])
-def run_report(doc_key: str, filters: dict | str | None = None) -> dict:
+def run_report(doc_key: str | None = None, filters: dict | str | None = None) -> dict:
 	"""Execute a configured Report strictly read-only, enforcing Report & DocType permissions."""
+	if not doc_key:
+		frappe.local.response.http_status_code = 400
+		frappe.throw(_("Missing doc_key parameter."), frappe.ValidationError, title="MISSING_DOC_KEY")
+
 	cfg = _resolve_view_config(doc_key, expected_view_type="Report")
 	report_name = cfg.target_report
 
-	if not frappe.db.exists("Report", report_name):
+	if not report_name or not frappe.db.exists("Report", report_name):
 		frappe.local.response.http_status_code = 404
-		frappe.throw(_("Report not found: {0}").format(report_name), title="NOT_FOUND")
+		frappe.throw(_("Report not found: {0}").format(report_name or doc_key), frappe.DoesNotExistError, title="NOT_FOUND")
 
 	report_doc = frappe.get_doc("Report", report_name)
 	if cint(report_doc.disabled):
 		frappe.local.response.http_status_code = 403
-		frappe.throw(_("Report is disabled."), title="FEATURE_DISABLED")
+		frappe.throw(_("Report is disabled."), frappe.PermissionError, title="FEATURE_DISABLED")
 
 	if report_doc.ref_doctype and not frappe.has_permission(report_doc.ref_doctype, "read"):
 		frappe.local.response.http_status_code = 403
-		frappe.throw(_("You do not have permission to view this report."), title="PERMISSION_DENIED")
+		frappe.throw(_("You do not have permission to view this report."), frappe.PermissionError, title="PERMISSION_DENIED")
 
-	if hasattr(report_doc, "is_permitted") and not report_doc.is_permitted():
-		frappe.local.response.http_status_code = 403
-		frappe.throw(_("You do not have permission to run this report."), title="PERMISSION_DENIED")
+	try:
+		if hasattr(report_doc, "is_permitted") and not report_doc.is_permitted():
+			frappe.local.response.http_status_code = 403
+			frappe.throw(_("You do not have permission to run this report."), frappe.PermissionError, title="PERMISSION_DENIED")
+	except frappe.PermissionError:
+		raise
+	except Exception:
+		pass
 
 	effective_filters = {}
 	if cfg.default_filters_json:
@@ -387,15 +443,33 @@ def run_report(doc_key: str, filters: dict | str | None = None) -> dict:
 		elif isinstance(filters, dict):
 			effective_filters.update(filters)
 
-	from frappe.desk.query_report import run as execute_query_report
+	max_rows = min(max(cint(cfg.max_rows or 100), 10), 500)
 
-	res = execute_query_report(report_name, filters=effective_filters, ignore_prepared_report=True) or {}
+	try:
+		if report_doc.report_type == "Report Builder":
+			res = _run_report_builder(report_doc, effective_filters, max_rows)
+		else:
+			from frappe.desk.query_report import run as execute_query_report
+
+			res = execute_query_report(report_name, filters=effective_filters, ignore_prepared_report=True) or {}
+	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError):
+		raise
+	except Exception as exc:
+		frappe.log_error(title=f"primer_mobile run_report failed: {report_name}", message=frappe.get_traceback())
+		frappe.local.response.http_status_code = 400
+		frappe.throw(_("Unable to run report {0}: {1}").format(report_name, str(exc)), frappe.ValidationError, title="REPORT_EXECUTION_FAILED")
 
 	raw_cols = res.get("columns") or []
-	columns = _normalize_report_columns(raw_cols)
-
 	raw_rows = res.get("result") or []
-	max_rows = min(max(cint(cfg.max_rows or 100), 10), 500)
+
+	columns = _normalize_report_columns(raw_cols)
+	if not columns and raw_rows and isinstance(raw_rows[0], dict):
+		columns = [
+			{"fieldname": k, "label": str(k).replace("_", " ").title(), "fieldtype": "Data", "width": 120}
+			for k in raw_rows[0].keys()
+			if k != "bold"
+		]
+
 	truncated = len(raw_rows) > max_rows
 	rows = _normalize_report_rows(raw_rows[:max_rows], columns)
 
@@ -411,6 +485,52 @@ def run_report(doc_key: str, filters: dict | str | None = None) -> dict:
 		"report_summary": res.get("report_summary") or [],
 		"message": res.get("message"),
 	}
+
+
+def _run_report_builder(report_doc, effective_filters: dict, max_rows: int) -> dict:
+	"""Execute a standard Report Builder report safely via frappe.get_list."""
+	ref_dt = report_doc.ref_doctype
+	if not ref_dt or not frappe.db.exists("DocType", ref_dt):
+		frappe.throw(_("Report reference DocType is missing."), frappe.ValidationError, title="REPORT_EXECUTION_FAILED")
+
+	spec = {}
+	if report_doc.json:
+		try:
+			spec = json.loads(report_doc.json) or {}
+		except Exception:
+			spec = {}
+
+	meta = frappe.get_meta(ref_dt)
+	permitted_levels = set(frappe.perm.get_permlevel_access(ref_dt, "read")) if hasattr(frappe, "perm") else {0}
+
+	raw_fields = spec.get("fields") or []
+	fields = ["name"]
+	columns = [{"fieldname": "name", "label": _("ID"), "fieldtype": "Data", "width": 140}]
+
+	for item in raw_fields:
+		fn = item[0] if isinstance(item, (list, tuple)) and item else (item if isinstance(item, str) else None)
+		if not fn or fn == "name" or fn in fields:
+			continue
+		if _is_valid_field(meta, fn, permitted_levels):
+			df = meta.get_field(fn)
+			fields.append(fn)
+			columns.append(
+				{
+					"fieldname": fn,
+					"label": _(df.label or fn) if df else fn.replace("_", " ").title(),
+					"fieldtype": df.fieldtype if df else "Data",
+					"width": 130,
+				}
+			)
+
+	rows = frappe.get_list(
+		ref_dt,
+		filters=effective_filters or None,
+		fields=fields[:10],
+		order_by="modified desc",
+		limit_page_length=max_rows + 1,
+	)
+	return {"columns": columns[:10], "result": rows}
 
 
 def _normalize_report_columns(raw_cols: list) -> list[dict]:

@@ -281,8 +281,8 @@ def checkin(
 	photo_file_id: str | None = None,
 ) -> dict:
 	"""Process mobile check-in with server-side validation and audit trail."""
+	require_mobile_session()
 	try:
-		require_mobile_session()
 		header_device = frappe.get_request_header("X-Device-Id")
 		effective_device = header_device or device_id or getattr(frappe.local, "mobile_session", {}).get("device") or "UNKNOWN_DEVICE"
 
