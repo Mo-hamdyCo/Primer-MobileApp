@@ -51,7 +51,11 @@ def _require_feature(feature_key: str) -> dict:
 		frappe.throw(_("No active mobile access profile."), title="NO_ACCESS_PROFILE")
 
 	features = profile_features(profile)
-	matched = next((f for f in features if f.feature_key == feature_key), None)
+	accepted_keys = {feature_key, f"hr_{feature_key}", f"{feature_key}s", f"hr_{feature_key}s"}
+	matched = next(
+		(f for f in features if f.get("feature_key") in accepted_keys or f.get("route_key") in accepted_keys),
+		None,
+	)
 	if not matched:
 		frappe.local.response.http_status_code = 403
 		frappe.throw(_("Feature is not enabled for your profile."), title="FEATURE_DISABLED")

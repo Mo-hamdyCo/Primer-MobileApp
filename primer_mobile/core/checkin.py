@@ -189,8 +189,10 @@ def checkin(
 
 
 def _feature_available(profile: dict, key: str) -> bool:
+	accepted_keys = {key, f"hr_{key}", f"{key}s", f"hr_{key}s"}
 	return any(
-		feature.feature_key == key and feature.release_state == "AVAILABLE"
+		feature.get("release_state") == "AVAILABLE"
+		and (feature.get("feature_key") in accepted_keys or feature.get("route_key") in accepted_keys)
 		for feature in profile_features(profile)
 	)
 
