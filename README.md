@@ -57,6 +57,24 @@ ERPNext imports `get_setup_wizard_completed_apps`, which is absent from the
 checked-out Frappe version. Align the installed app versions before running
 `bench migrate` or Frappe integration tests.
 
+### Before deploy
+
+Run the preflight check from the app root **before every `bench migrate`**:
+
+```bash
+cd apps/primer_mobile
+python scripts/preflight.py
+```
+
+The script (stdlib only, no bench/frappe required) verifies:
+- `patches.txt` sections and `.execute`-free entries, each mapping to a file with `def execute()`.
+- Every `from primer_mobile.X import Y` resolves to a name defined in that module.
+- Literal ORM field references (`get_single_value`, `set_single_value`, `get_value`, `get_all`) match the app's current DocType JSON schemas.
+- `modules.txt` / DocType module values / folder names are consistent.
+- `python -m compileall` is clean.
+
+Exits `0` on success, `1` with a list of errors on failure.
+
 ### Contributing
 
 This app uses `pre-commit` for code formatting and linting. Please [install pre-commit](https://pre-commit.com/#installation) and enable it for this repository:

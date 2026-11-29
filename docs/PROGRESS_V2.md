@@ -44,3 +44,16 @@
 - [x] Upgraded `Mobile Doc Config` (DocType & Report toggle, Arabic field descriptions, `mobile_doc_config.js` auto-fill, workspace shortcut)
 - [x] Permission-aware `bootstrap.doc_configs`, safe read-only `modules.list_docs`, `modules.get_doc`, and `modules.run_report`
 - [x] Flutter `DynamicDocListScreen`, `DynamicDocDetailScreen`, `DynamicReportScreen`, Home section + module filter chips
+
+## Phase 6 — Migrate Patch Fix & Preflight
+
+- [x] P6.1 Audit `v1_1.py`: found `get_single_value` on 2 removed fields (`retention_days_sessions`, `retention_days_checkin_attempts`)
+- [x] P6.2 Added `_legacy_single_value()` to read tabSingles via raw SQL (bypasses ORM meta check)
+- [x] Added `_safe_set_single()` to guard writes with `meta.has_field()`
+- [x] Removed destructive `frappe.delete_doc("DocType", ...)` → replaced with log-only (no DROP TABLE)
+- [x] Added `print` progress lines to all 5 migration steps for observability
+- [x] P6.3 Built `scripts/preflight.py` (pure stdlib, exit 1 on error): checks patches.txt, imports, ORM fields, module consistency, compileall
+- [x] P6.4 Added `primer-preflight` local hook to `.pre-commit-config.yaml`
+- [x] P6.5 Added `### Before deploy` section to `README.md`
+- [x] P6.6 `python scripts/preflight.py` → PASSED — no errors; `compileall` OK
+- [x] P6.7 Local commit

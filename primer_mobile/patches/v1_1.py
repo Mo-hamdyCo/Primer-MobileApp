@@ -20,6 +20,21 @@ def _safe_sql(query: str, values: tuple | dict | None = None) -> list[dict]:
 	return frappe.db.sql(query, values or (), as_dict=True)
 
 
+def _legacy_single_value(doctype: str, field: str) -> str | None:
+	"""Read a Single-DocType field directly from tabSingles (bypasses ORM meta check)."""
+	rows = _safe_sql(
+		"SELECT `value` FROM `tabSingles` WHERE `doctype`=%s AND `field`=%s",
+		(doctype, field),
+	)
+	return rows[0]["value"] if rows else None
+
+
+def _safe_set_single(doctype: str, field: str, value) -> None:
+	"""set_single_value only when the field exists in current DocType meta."""
+	if frappe.get_meta(doctype).has_field(field):
+		frappe.db.set_single_value(doctype, field, value)
+
+
 def execute() -> None:
 	"""Migrate legacy DocTypes cleanly into consolidated Phase 4 schema."""
 	# Ensure new DocTypes are synced in DB
@@ -50,11 +65,14 @@ def execute() -> None:
 
 		create_default_configuration()
 
-	# Delete obsolete DocTypes only when verification checks succeeded
+	# Log obsolete DocTypes that can be manually cleaned up — do NOT DROP tables
 	if counts_ok:
-		for dt_name in OBSOLETE_DOCTYPES:
-			if frappe.db.exists("DocType", dt_name):
-				frappe.delete_doc("DocType", dt_name, force=True, ignore_missing=True)
+		remaining = [dt for dt in OBSOLETE_DOCTYPES if frappe.db.exists("DocType", dt)]
+		if remaining:
+			frappe.logger("primer_mobile").info(
+				"v1_1 migration: obsolete DocTypes still present (safe to remove manually): %s",
+				remaining,
+			)
 	else:
 		frappe.log_error(
 			title="primer_mobile v1_1 migration warning",
@@ -65,20 +83,24 @@ def execute() -> None:
 
 
 def _step1_settings() -> None:
-	ret_sessions = frappe.db.get_single_value("Primers Mobile Settings", "retention_days_sessions")
-	ret_attempts = frappe.db.get_single_value("Primers Mobile Settings", "retention_days_checkin_attempts")
+	print("  v1_1 step1: migrate Primers Mobile Settings")
+	# Read REMOVED legacy fields from tabSingles directly (not via ORM meta)
+	ret_sessions = _legacy_single_value("Primers Mobile Settings", "retention_days_sessions")
+	ret_attempts = _legacy_single_value("Primers Mobile Settings", "retention_days_checkin_attempts")
+	# Read current fields normally via ORM (they still exist in schema)
 	current_ret = frappe.db.get_single_value("Primers Mobile Settings", "log_retention_days")
 
 	if not cint(current_ret):
 		val = cint(ret_sessions) or cint(ret_attempts) or 90
-		frappe.db.set_single_value("Primers Mobile Settings", "log_retention_days", val)
+		_safe_set_single("Primers Mobile Settings", "log_retention_days", val)
 
-	frappe.db.set_single_value("Primers Mobile Settings", "refresh_token_ttl_days", 0)
+	_safe_set_single("Primers Mobile Settings", "refresh_token_ttl_days", 0)
 	if not cint(frappe.db.get_single_value("Primers Mobile Settings", "session_epoch")):
-		frappe.db.set_single_value("Primers Mobile Settings", "session_epoch", 1)
+		_safe_set_single("Primers Mobile Settings", "session_epoch", 1)
 
 
 def _step2_features_from_menu() -> bool:
+	print("  v1_1 step2: migrate Mobile App Menu Item → Mobile Feature")
 	if not frappe.db.table_exists("Mobile App Menu Item"):
 		return True
 
@@ -146,6 +168,7 @@ def _map_checkin_mode(validation_mode: str | None, checkin_scope: str | None) ->
 
 
 def _step3_profiles_and_policies() -> bool:
+	print("  v1_1 step3: migrate Mobile Access Profile / Policy")
 	has_allowed_text = frappe.db.has_column("Mobile Access Profile", "allowed_features")
 	has_is_default = frappe.db.has_column("Mobile Access Profile", "is_default")
 	has_default_pol = frappe.db.has_column("Mobile Access Profile", "default_checkin_policy")
@@ -219,6 +242,7 @@ def _step3_profiles_and_policies() -> bool:
 
 
 def _step4_user_settings() -> bool:
+	print("  v1_1 step4: migrate Mobile Notification Preference → Mobile User Settings")
 	if not frappe.db.table_exists("Mobile Notification Preference"):
 		return True
 
@@ -269,6 +293,7 @@ def _step4_user_settings() -> bool:
 
 
 def _step5_sessions_into_devices() -> bool:
+	print("  v1_1 step5: migrate Mobile Session → Mobile Device")
 	if not frappe.db.table_exists("Mobile Session"):
 		return True
 
