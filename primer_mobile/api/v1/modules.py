@@ -54,29 +54,51 @@ def _resolve_view_config(doc_key: str, expected_view_type: str | None = None):
 	profile = resolve_profile(frappe.session.user)
 	if not profile:
 		frappe.local.response.http_status_code = 403
-		frappe.throw(_("No active mobile access profile."), title="NO_PROFILE")
+		frappe.throw(_("No active mobile access profile."), frappe.PermissionError, title="NO_PROFILE")
 
-	if not frappe.db.exists("Mobile Doc Config", doc_key):
+	cfg_name = doc_key if frappe.db.exists("Mobile Doc Config", doc_key) else frappe.db.get_value(
+		"Mobile Doc Config", {"config_key": doc_key}, "name"
+	)
+	if not cfg_name:
 		frappe.local.response.http_status_code = 404
-		frappe.throw(_("View configuration not found: {0}").format(doc_key), title="NOT_FOUND")
+		frappe.throw(_("View configuration not found: {0}").format(doc_key), frappe.DoesNotExistError, title="NOT_FOUND")
 
-	cfg = frappe.get_doc("Mobile Doc Config", doc_key)
+	cfg = frappe.get_doc("Mobile Doc Config", cfg_name)
 	if not cint(cfg.enabled) or cfg.release_state != "AVAILABLE":
 		frappe.local.response.http_status_code = 403
-		frappe.throw(_("This view is currently unavailable."), title="FEATURE_DISABLED")
+		frappe.throw(_("This view is currently unavailable."), frappe.PermissionError, title="FEATURE_DISABLED")
 
 	if expected_view_type and (cfg.view_type or "DocType") != expected_view_type:
 		frappe.local.response.http_status_code = 400
-		frappe.throw(_("View configuration type mismatch."), title="INVALID_VIEW_TYPE")
+		frappe.throw(_("View configuration type mismatch."), frappe.ValidationError, title="INVALID_VIEW_TYPE")
 
 	if cfg.required_feature:
 		entitled = {f.feature_key: f for f in profile_features(profile)}
 		matched = entitled.get(cfg.required_feature)
 		if not matched or matched.release_state != "AVAILABLE":
 			frappe.local.response.http_status_code = 403
-			frappe.throw(_("You do not have access to this feature."), title="FEATURE_DISABLED")
+			frappe.throw(_("You do not have access to this feature."), frappe.PermissionError, title="FEATURE_DISABLED")
 
 	return cfg
+
+
+def _get_read_permlevels(target_dt: str) -> set[int]:
+	"""Return readable permlevels for current user on target_dt."""
+	try:
+		roles = set(frappe.get_roles())
+		if "Administrator" in roles or frappe.session.user == "Administrator":
+			return {0, 1, 2, 3, 4, 5}
+		meta = frappe.get_meta(target_dt)
+		levels = {
+			cint(p.permlevel)
+			for p in (getattr(meta, "permissions", None) or [])
+			if p.role in roles and cint(p.get("read"))
+		}
+		if not levels and frappe.permissions.get_role_permissions(meta).get("read"):
+			return {0}
+		return levels or {0}
+	except Exception:
+		return {0}
 
 
 def _is_valid_field(meta, fieldname: str | None, permitted_levels: set[int] | None = None) -> bool:
@@ -155,7 +177,7 @@ def list_docs(
 		frappe.throw(_("You do not have permission to view {0}.").format(target_dt), frappe.PermissionError, title="PERMISSION_DENIED")
 
 	meta = frappe.get_meta(target_dt)
-	permitted_levels = set(frappe.perm.get_permlevel_access(target_dt, "read")) if hasattr(frappe, "perm") else {0}
+	permitted_levels = _get_read_permlevels(target_dt)
 	page = max(cint(page), 1)
 	page_size = min(max(cint(page_size or cfg.default_page_size or 20), 1), 50)
 
@@ -501,7 +523,7 @@ def _run_report_builder(report_doc, effective_filters: dict, max_rows: int) -> d
 			spec = {}
 
 	meta = frappe.get_meta(ref_dt)
-	permitted_levels = set(frappe.perm.get_permlevel_access(ref_dt, "read")) if hasattr(frappe, "perm") else {0}
+	permitted_levels = _get_read_permlevels(ref_dt)
 
 	raw_fields = spec.get("fields") or []
 	fields = ["name"]

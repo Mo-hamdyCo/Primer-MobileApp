@@ -105,7 +105,9 @@ def authenticate_mobile_bearer() -> None:
 		frappe.local.response.http_status_code = 401
 		frappe.throw(_("User account is disabled."), exc=frappe.AuthenticationError, title="SESSION_REVOKED")
 
+	form_dict = frappe.local.form_dict
 	frappe.set_user(dev.user)
+	frappe.local.form_dict = form_dict
 	frappe.local.mobile_session = frappe._dict(
 		{
 			"name": dev.name,
