@@ -58,6 +58,7 @@ def _install_frappe_stub():
 	frappe.whitelist = lambda *a, **kw: (lambda fn: fn)
 	frappe.throw = lambda msg, exc=ValidationError, **kw: (_ for _ in ()).throw(exc(msg))
 	frappe.generate_hash = lambda length=16: ("a" * length)[:length]
+	frappe.scrub = lambda s: str(s).strip().lower().replace(" ", "_").replace("-", "_")
 	frappe.log_error = lambda *a, **kw: None
 	frappe.get_request_header = lambda name, default=None: default
 	frappe.has_permission = lambda *a, **kw: False
@@ -576,3 +577,60 @@ class TestUnitRegressionV3(unittest.TestCase):
 			frappe.get_list = orig_get_list
 			frappe.get_cached_doc = orig_get_cached
 			frappe.db.has_column = orig_has_col
+
+	def test_phase6_doc_config_blacklist_and_pdf_perm(self):
+		frappe = sys.modules["frappe"]
+		cfg_mod = importlib.import_module(
+			"primer_mobile.primer_mobile_app.doctype.mobile_doc_config.mobile_doc_config"
+		)
+		modules_mod = importlib.import_module("primer_mobile.api.v1.modules")
+
+		orig_exists = frappe.db.exists
+		frappe.db.exists = lambda dt, name=None: True
+		try:
+			doc = cfg_mod.MobileDocConfig()
+			doc.view_type = "DocType"
+			doc.target_doctype = "User"
+			doc.title_field = "full_name"
+			doc.detail_fields = "email, api_secret"
+			with self.assertRaises(frappe.ValidationError):
+				doc.validate()
+
+			doc.detail_fields = "email, full_name"
+			doc.doc_fields = [frappe._dict(fieldname="firebase_service_account")]
+			with self.assertRaises(frappe.ValidationError):
+				doc.validate()
+
+			# Valid config passes
+			doc.doc_fields = [frappe._dict(fieldname="email")]
+			doc.validate()
+		finally:
+			frappe.db.exists = orig_exists
+
+		# get_pdf rejects unauthorized user
+		orig_has_perm = frappe.has_permission
+		orig_get_doc = frappe.get_doc
+		orig_get_all = frappe.get_all
+		frappe.local.mobile_session = frappe._dict(user="emp@example.com", device="DEV-1")
+		frappe.db.exists = lambda dt, name=None: True
+		frappe.get_all = lambda *a, **kw: [frappe._dict(name="Standard", enabled=1, priority=1, assignments=[])]
+		frappe.get_doc = lambda dt, name=None: frappe._dict(
+			name="sales_invoice",
+			config_key="sales_invoice",
+			view_type="DocType",
+			target_doctype="Sales Invoice",
+			enabled=1,
+			release_state="AVAILABLE",
+			required_feature=None,
+			assignments=[frappe._dict(applies_to="Everyone")],
+			features=[],
+		)
+		frappe.has_permission = lambda *a, **kw: False
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				modules_mod.get_pdf(doc_key="sales_invoice", name="SINV-001")
+		finally:
+			frappe.has_permission = orig_has_perm
+			frappe.get_doc = orig_get_doc
+			frappe.get_all = orig_get_all
+			frappe.db.exists = orig_exists

@@ -26,15 +26,30 @@
   "subtitle_field",
   "status_field",
   "amount_field",
+  "card_date_field",
   "column_break_dt",
   "allowed_sort_field",
   "default_page_size",
   "detail_fields",
   "base_filters_json",
+  "doc_fields",
+  "section_number_card",
+  "number_card_aggregate",
+  "number_card_field",
   "section_report_opts",
   "default_filters_json",
   "column_break_rep",
-  "max_rows"
+  "max_rows",
+  "report_filters",
+  "tab_approvals",
+  "enable_approvals",
+  "approval_mode",
+  "pending_status_field",
+  "pending_status_value",
+  "column_break_app",
+  "approver_field",
+  "requires_comment_on_reject",
+  "allow_self_approval"
  ],
  "fields": [
   {
@@ -44,22 +59,22 @@
   },
   {
    "default": "DocType",
-   "description": "اختر هل تريد إظهار مستند (DocType) أم تقرير (Report) في التطبيق",
+   "description": "اختر هل تريد إظهار مستند (DocType) أم تقرير (Report) أم بطاقة رقم (Number Card) في التطبيق",
    "fieldname": "view_type",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "View Type",
-   "options": "DocType\nReport",
+   "options": "DocType\nReport\nNumber Card",
    "reqd": 1
   },
   {
-   "depends_on": "eval:doc.view_type=='DocType'",
+   "depends_on": "eval:doc.view_type!='Report'",
    "description": "المستند المستهدف إظهاره للقراءة فقط (مثل Sales Invoice)",
    "fieldname": "target_doctype",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Target DocType",
-   "mandatory_depends_on": "eval:doc.view_type=='DocType'",
+   "mandatory_depends_on": "eval:doc.view_type!='Report'",
    "options": "DocType"
   },
   {
@@ -169,10 +184,10 @@
   },
   {
    "collapsible": 1,
-   "depends_on": "eval:doc.view_type=='DocType'",
+   "depends_on": "eval:doc.view_type!='Report'",
    "fieldname": "section_doctype_opts",
    "fieldtype": "Section Break",
-   "label": "DocType Display Settings"
+   "label": "DocType & Card Slots"
   },
   {
    "default": "name",
@@ -198,6 +213,12 @@
    "fieldname": "amount_field",
    "fieldtype": "Data",
    "label": "Amount Field"
+  },
+  {
+   "description": "حقل التاريخ الظاهر في البطاقة (اختياري)",
+   "fieldname": "card_date_field",
+   "fieldtype": "Data",
+   "label": "Date Field"
   },
   {
    "fieldname": "column_break_dt",
@@ -230,6 +251,32 @@
    "label": "Base Filters (JSON)"
   },
   {
+   "fieldname": "doc_fields",
+   "fieldtype": "Table",
+   "label": "Detail Fields & Slot Mapping",
+   "options": "Mobile Doc Field"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "eval:doc.view_type=='Number Card'",
+   "fieldname": "section_number_card",
+   "fieldtype": "Section Break",
+   "label": "Number Card Options"
+  },
+  {
+   "default": "Count",
+   "fieldname": "number_card_aggregate",
+   "fieldtype": "Select",
+   "label": "Aggregate Function",
+   "options": "Count\nSum\nAverage"
+  },
+  {
+   "depends_on": "eval:doc.number_card_aggregate!='Count'",
+   "fieldname": "number_card_field",
+   "fieldtype": "Data",
+   "label": "Aggregate Numeric Field"
+  },
+  {
    "collapsible": 1,
    "depends_on": "eval:doc.view_type=='Report'",
    "fieldname": "section_report_opts",
@@ -248,10 +295,74 @@
   },
   {
    "default": "100",
-   "description": "أقصى عدد صفوف يُعرض في الهاتف (من 10 إلى 500)",
+   "description": "أقصى عدد صفوف يُعرض في الهاتف (من 10 إلى 200)",
    "fieldname": "max_rows",
    "fieldtype": "Int",
    "label": "Max Rows"
+  },
+  {
+   "fieldname": "report_filters",
+   "fieldtype": "Table",
+   "label": "Report Filters",
+   "options": "Mobile Report Filter"
+  },
+  {
+   "fieldname": "tab_approvals",
+   "fieldtype": "Tab Break",
+   "label": "Approvals"
+  },
+  {
+   "default": "0",
+   "description": "تفعيل اعتماد أو رفض هذا المستند من قائمة الموافقات في الهاتف",
+   "fieldname": "enable_approvals",
+   "fieldtype": "Check",
+   "label": "Enable Mobile Approvals"
+  },
+  {
+   "default": "Auto",
+   "depends_on": "eval:doc.enable_approvals",
+   "fieldname": "approval_mode",
+   "fieldtype": "Select",
+   "label": "Approval Mode",
+   "options": "Auto\nWorkflow\nField"
+  },
+  {
+   "default": "status",
+   "depends_on": "eval:doc.enable_approvals",
+   "fieldname": "pending_status_field",
+   "fieldtype": "Data",
+   "label": "Pending Status Field"
+  },
+  {
+   "default": "Open",
+   "depends_on": "eval:doc.enable_approvals",
+   "fieldname": "pending_status_value",
+   "fieldtype": "Data",
+   "label": "Pending Status Value"
+  },
+  {
+   "fieldname": "column_break_app",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.enable_approvals",
+   "fieldname": "approver_field",
+   "fieldtype": "Data",
+   "label": "Approver Field"
+  },
+  {
+   "default": "1",
+   "depends_on": "eval:doc.enable_approvals",
+   "fieldname": "requires_comment_on_reject",
+   "fieldtype": "Check",
+   "label": "Require Comment on Reject"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.enable_approvals",
+   "fieldname": "allow_self_approval",
+   "fieldtype": "Check",
+   "label": "Allow Self Approval"
   }
  ],
  "links": [],

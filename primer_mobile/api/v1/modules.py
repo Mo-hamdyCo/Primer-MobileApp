@@ -8,13 +8,16 @@ SECURITY REQUIREMENT:
 
 from __future__ import annotations
 
+import base64
 import json
+import time
 import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
 from primer_mobile.core.access import profile_features, resolve_profile
 from primer_mobile.core.mobile_api import require_mobile_session
+from primer_mobile.primer_mobile_app.doctype.mobile_doc_config.mobile_doc_config import is_sensitive_fieldname
 
 _STANDARD_FIELDS = {"name", "owner", "creation", "modified", "modified_by", "docstatus", "idx"}
 _EXCLUDED_FIELDTYPES = {
@@ -68,9 +71,12 @@ def _resolve_view_config(doc_key: str, expected_view_type: str | None = None):
 		frappe.local.response.http_status_code = 403
 		frappe.throw(_("This view is currently unavailable."), frappe.PermissionError, title="FEATURE_DISABLED")
 
-	if expected_view_type and (cfg.view_type or "DocType") != expected_view_type:
-		frappe.local.response.http_status_code = 400
-		frappe.throw(_("View configuration type mismatch."), frappe.ValidationError, title="INVALID_VIEW_TYPE")
+	actual_vt = cfg.view_type or "DocType"
+	if expected_view_type:
+		allowed_vts = ("DocType", "Number Card") if expected_view_type == "DocType" else (expected_view_type,)
+		if actual_vt not in allowed_vts:
+			frappe.local.response.http_status_code = 400
+			frappe.throw(_("View configuration type mismatch."), frappe.ValidationError, title="INVALID_VIEW_TYPE")
 
 	if cfg.required_feature:
 		entitled = {f.feature_key: f for f in profile_features(profile)}
@@ -320,6 +326,12 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 		for item in (cfg.detail_fields or "").replace(",", "\n").splitlines()
 		if item.strip()
 	]
+	if not configured_detail_fields and getattr(cfg, "doc_fields", None):
+		configured_detail_fields = [
+			(r.get("fieldname") if isinstance(r, dict) else getattr(r, "fieldname", None))
+			for r in sorted(cfg.doc_fields or [], key=lambda x: cint(getattr(x, "sort_order", 10)))
+			if (r.get("fieldname") if isinstance(r, dict) else getattr(r, "fieldname", None))
+		]
 
 	safe_fields = []
 	safe_tables = []
@@ -328,6 +340,8 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 	if configured_detail_fields:
 		field_defs = []
 		for fn in configured_detail_fields:
+			if is_sensitive_fieldname(fn):
+				continue
 			df = meta.get_field(fn)
 			if df:
 				field_defs.append(df)
@@ -338,7 +352,7 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 		field_defs = list(meta.fields)
 
 	for df in field_defs:
-		if df.fieldtype in _EXCLUDED_FIELDTYPES or cint(df.hidden):
+		if df.fieldtype in _EXCLUDED_FIELDTYPES or cint(df.hidden) or is_sensitive_fieldname(df.fieldname):
 			continue
 		if cint(df.permlevel) not in permitted_levels:
 			continue
@@ -465,8 +479,9 @@ def run_report(doc_key: str | None = None, filters: dict | str | None = None) ->
 		elif isinstance(filters, dict):
 			effective_filters.update(filters)
 
-	max_rows = min(max(cint(cfg.max_rows or 100), 10), 500)
+	max_rows = min(max(cint(cfg.max_rows or 100), 10), 200)
 
+	t0 = time.monotonic()
 	try:
 		if report_doc.report_type == "Report Builder":
 			res = _run_report_builder(report_doc, effective_filters, max_rows)
@@ -480,6 +495,14 @@ def run_report(doc_key: str | None = None, filters: dict | str | None = None) ->
 		frappe.log_error(title=f"primer_mobile run_report failed: {report_name}", message=frappe.get_traceback())
 		frappe.local.response.http_status_code = 400
 		frappe.throw(_("Unable to run report {0}: {1}").format(report_name, str(exc)), frappe.ValidationError, title="REPORT_EXECUTION_FAILED")
+
+	if (time.monotonic() - t0) > 10.0:
+		frappe.local.response.http_status_code = 504
+		frappe.throw(
+			_("Report exceeded the 10-second mobile limit. Please add narrower filters."),
+			frappe.ValidationError,
+			title="REPORT_TOO_HEAVY",
+		)
 
 	raw_cols = res.get("columns") or []
 	raw_rows = res.get("result") or []
@@ -506,6 +529,43 @@ def run_report(doc_key: str | None = None, filters: dict | str | None = None) ->
 		"truncated": truncated,
 		"report_summary": res.get("report_summary") or [],
 		"message": res.get("message"),
+	}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_pdf(doc_key: str | None = None, name: str | None = None) -> dict:
+	"""Render a read-only PDF (base64) for a configured DocType, enforcing Frappe permissions."""
+	if not doc_key or not name:
+		frappe.local.response.http_status_code = 400
+		frappe.throw(_("Missing doc_key or document name."), frappe.ValidationError, title="MISSING_PARAMS")
+
+	cfg = _resolve_view_config(doc_key, expected_view_type="DocType")
+	target_dt = cfg.target_doctype
+	if not target_dt or not frappe.db.exists("DocType", target_dt):
+		frappe.local.response.http_status_code = 404
+		frappe.throw(_("DocType not found."), frappe.DoesNotExistError, title="NOT_FOUND")
+
+	if not frappe.has_permission(target_dt, "read"):
+		frappe.local.response.http_status_code = 403
+		frappe.throw(_("Permission denied."), frappe.PermissionError, title="PERMISSION_DENIED")
+
+	doc = frappe.get_doc(target_dt, name)
+	if hasattr(doc, "has_permission") and not doc.has_permission("read"):
+		frappe.local.response.http_status_code = 403
+		frappe.throw(_("Permission denied."), frappe.PermissionError, title="PERMISSION_DENIED")
+
+	pdf_bytes = frappe.get_print(target_dt, doc.name or name, as_pdf=True) or b""
+	if isinstance(pdf_bytes, str):
+		pdf_bytes = pdf_bytes.encode("utf-8")
+
+	safe_filename = f"{frappe.scrub(target_dt)}_{doc.name or name}.pdf"
+	return {
+		"ok": True,
+		"doc_key": cfg.config_key,
+		"doctype": target_dt,
+		"name": doc.name or name,
+		"filename": safe_filename,
+		"content_base64": base64.b64encode(pdf_bytes).decode("ascii"),
 	}
 
 

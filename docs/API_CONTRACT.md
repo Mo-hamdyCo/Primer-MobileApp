@@ -33,7 +33,7 @@ Required authenticated headers:
 
 ### 4. Approvals, Modules & Notifications
 - `POST approvals.list`, `approvals.get`, `approvals.action`.
-- `POST modules.get_kpis`, `GET/POST modules.list_docs`, `modules.get_doc`, `modules.run_report`, `POST modules.search_items`, `modules.item_stock`.
+- `POST modules.get_kpis`, `GET/POST modules.list_docs`, `modules.get_doc`, `modules.get_pdf(doc_key, name)`, `modules.run_report` (200-row cap, 10s timeout guard `REPORT_TOO_HEAVY`), `POST modules.search_items`, `modules.item_stock`. Supports `Mobile Doc Config` `view_type` `DocType | Report | Number Card`.
 - `GET notifications.get_prefs`, `POST notifications.update_prefs`, `POST notifications.list`, `mark_as_read`, `mark_all_read_endpoint`, `GET unread_count_endpoint`.
 
 ### 5. Admin (Desk Only)
