@@ -28,7 +28,7 @@ Required authenticated headers:
 
 ### 3. HR & Attendance
 - `GET/POST hr.get_home()`, `hr.get_checkin_state()`, `hr.get_attendance(month=None)`, `hr.get_holidays(year=None)`.
-- `POST hr.checkin(latitude, longitude, accuracy_m=10.0, accuracy_meters=None, is_mock=0, is_mock_location=0, captured_at_utc=None, device_id=None, idempotency_key=None, location_id=None, log_type=None, reason=None, photo_file_id=None)` — validates policy, mock GPS, accuracy, geofence (`GEOFENCE`/`GEOFENCE_STRICT`, `ANYWHERE_WITH_GPS`/`ANY_WITH_LOCATION`, `ANYWHERE_WITH_REASON`/`ANY_WITH_REASON`, `FIELD`) and `Mobile Location.applies_to` (`All`/`Branch`/`Department`/`Specific employees`), returns `{ok, log_name, employee_checkin, time_utc, log_type, matched_location: {id, name, distance_m, radius_m}, distance_m, radius_m, maps_link, flags}` or HTTP 400 structured domain error.
+- `POST hr.checkin(latitude, longitude, accuracy_m=10.0, accuracy_meters=None, is_mock=0, is_mock_location=0, captured_at_utc=None, device_id=None, idempotency_key=None, location_id=None, log_type=None, reason=None, photo_file_id=None, mission=None)` — validates policy, mock GPS, accuracy, geofence (`GEOFENCE`/`GEOFENCE_STRICT`, `ANYWHERE_WITH_GPS`/`ANY_WITH_LOCATION`, `ANYWHERE_WITH_REASON`/`ANY_WITH_REASON`, `FIELD`), `Mobile Location.applies_to`, or active outdoor `mission` geofence bypass; returns `{ok, log_name, employee_checkin, time_utc, log_type, matched_location: {id, name, distance_m, radius_m}, distance_m, radius_m, maps_link, flags}` or HTTP 400 structured domain error.
 - Leave & Payslips: `hr.get_leave_balance`, `hr.get_leave_types`, `hr.get_leave_approver`, `hr.validate_leave`, `hr.apply_leave`, `hr.list_leaves`, `hr.get_leave`, `hr.cancel_leave`, `hr.list_payslips`, `hr.get_payslip`, `hr.download_payslip_pdf`.
 
 ### 4. Approvals, Modules & Notifications
@@ -36,5 +36,14 @@ Required authenticated headers:
 - `POST modules.get_kpis`, `GET/POST modules.list_docs`, `modules.get_doc`, `modules.get_pdf(doc_key, name)`, `modules.run_report` (200-row cap, 10s timeout guard `REPORT_TOO_HEAVY`), `POST modules.search_items`, `modules.item_stock`. Supports `Mobile Doc Config` `view_type` `DocType | Report | Number Card`.
 - `GET notifications.get_prefs`, `POST notifications.update_prefs`, `POST notifications.list`, `mark_as_read`, `mark_all_read_endpoint`, `GET unread_count_endpoint`.
 
-### 5. Admin (Desk Only)
+### 5. Missions
+- `GET/POST missions.list_missions(status=None, page=1, page_size=20)` — returns assigned `Mobile Mission` summary list (`{missions, page, page_size, has_more}`).
+- `GET/POST missions.get_mission(name)` — returns mission detail + `stops` + `expenses`.
+- `POST missions.start_mission(name, latitude=None, longitude=None)` — moves `Planned` mission to `In Progress`.
+- `POST missions.arrive_stop(mission, stop_name, latitude, longitude)` — records stop arrival coordinates/timestamp (`Arrived`).
+- `POST missions.complete_stop(mission, stop_name, notes=None, photo_file=None)` — completes stop (`Completed`).
+- `POST missions.add_expense(mission, expense_type, amount, description=None, receipt_file=None)` — adds `Mobile Mission Expense`, recalculates `total_expenses`, optionally drafts `Expense Claim`.
+- `POST missions.complete_mission(name, notes=None)` — completes mission (`Completed`).
+
+### 6. Admin (Desk Only)
 - `admin.test_fcm_configuration`, `admin.send_test_push`, `admin.preview_bootstrap`, `admin.create_default_configuration`, `admin.force_relogin`, `admin.block_device`, `admin.unblock_device`, `admin.force_relogin_all`, `admin.get_health`.

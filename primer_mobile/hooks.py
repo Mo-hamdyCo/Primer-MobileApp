@@ -235,6 +235,14 @@ doc_events = {
 
 auth_hooks = ["primer_mobile.core.auth.authenticate_mobile_bearer"]
 
+permission_query_conditions = {
+	"Mobile Mission": "primer_mobile.primer_mobile_app.doctype.mobile_mission.mobile_mission.get_permission_query_conditions",
+}
+
+has_permission = {
+	"Mobile Mission": "primer_mobile.primer_mobile_app.doctype.mobile_mission.mobile_mission.has_permission",
+}
+
 # Automatically update python controller files with type annotations for this app.
 # export_python_type_annotations = True
 

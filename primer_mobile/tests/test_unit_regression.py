@@ -71,6 +71,7 @@ def _install_frappe_stub():
 		get_single_value=lambda *a, **kw: None,
 		set_value=lambda *a, **kw: None,
 		delete=lambda *a, **kw: None,
+		escape=lambda v: f"'{v}'",
 		count=lambda *a, **kw: 0,
 		has_column=lambda *a, **kw: False,
 		table_exists=lambda *a, **kw: True,
@@ -634,3 +635,93 @@ class TestUnitRegressionV3(unittest.TestCase):
 			frappe.get_doc = orig_get_doc
 			frappe.get_all = orig_get_all
 			frappe.db.exists = orig_exists
+
+	def test_phase8_mission_permissions_and_total_expenses(self):
+		frappe = sys.modules["frappe"]
+		mm_mod = importlib.import_module(
+			"primer_mobile.primer_mobile_app.doctype.mobile_mission.mobile_mission"
+		)
+
+		orig_roles = frappe.get_roles
+		orig_get_value = frappe.db.get_value
+		frappe.get_roles = lambda u=None: ["Employee"]
+		frappe.db.get_value = lambda dt, flt, fn=None, **kw: "EMP-01" if dt == "Employee" else None
+		try:
+			cond = mm_mod.get_permission_query_conditions("emp@example.com")
+			self.assertIn("EMP-01", cond)
+			self.assertTrue(mm_mod.has_permission({"employee": "EMP-01"}, user="emp@example.com"))
+			self.assertFalse(mm_mod.has_permission({"employee": "EMP-02"}, user="emp@example.com"))
+		finally:
+			frappe.get_roles = orig_roles
+			frappe.db.get_value = orig_get_value
+
+		doc = mm_mod.MobileMission()
+		doc.expenses = [frappe._dict(amount=120.5), frappe._dict(amount=79.5)]
+		doc.validate()
+		self.assertEqual(doc.total_expenses, 200.0)
+
+	def test_phase8_outdoor_checkin_mission_bypass(self):
+		frappe = sys.modules["frappe"]
+		checkin_mod = importlib.import_module("primer_mobile.core.checkin")
+		orig_exists = frappe.db.exists
+		orig_get_value = frappe.db.get_value
+		orig_get_all = frappe.get_all
+		orig_get_list = frappe.get_list
+		orig_get_cached = frappe.get_cached_doc
+		orig_get_doc = frappe.get_doc
+		orig_has_col = frappe.db.has_column
+
+		profile_data = {
+			"name": "Strict",
+			"enabled": 1,
+			"priority": 1,
+			"checkin_mode": "GEOFENCE_STRICT",
+			"require_reason": 0,
+			"require_selfie": 0,
+			"block_mock_location": 1,
+			"max_gps_accuracy_meters": 50,
+			"feat_checkin": 1,
+			"features": [frappe._dict(feature="hr_checkin")],
+			"locations": [],
+			"assignments": [frappe._dict(applies_to="Everyone")],
+		}
+		profile_doc = frappe._dict(**profile_data, as_dict=lambda: profile_data)
+		frappe.get_cached_doc = lambda dt, name=None: profile_doc
+		frappe.db.exists = lambda dt, name=None: dt == "Mobile Mission" and name == "MM-2026-00001"
+		frappe.db.get_value = lambda dt, flt, fn=None, **kw: 1 if dt == "User" else ("MDEV-1" if dt == "Mobile Device" else None)
+		frappe.db.has_column = lambda dt, fn: True
+		frappe.get_all = lambda dt, **kw: (
+			[frappe._dict(name="Strict", priority=1)]
+			if dt == "Mobile Access Profile"
+			else (
+				[frappe._dict(parent="Strict", applies_to="Everyone", target="", idx=1)]
+				if dt == "Mobile Profile Assignment"
+				else (
+					[frappe._dict(feature_key="hr_checkin", route_key="hr_checkin", release_state="AVAILABLE", always_allowed=1)]
+					if dt == "Mobile Feature"
+					else []
+				)
+			)
+		)
+		frappe.get_list = lambda dt, **kw: (
+			[{"name": "EMP-1", "employee_name": "Ali", "branch": "Cairo", "department": "Ops", "company": "Primers", "status": "Active"}]
+			if dt == "Employee"
+			else []
+		)
+		frappe.get_doc = lambda dt, name=None: (
+			frappe._dict(name="MM-2026-00001", employee="EMP-1", status="In Progress", allow_outdoor_checkin=1)
+			if dt == "Mobile Mission"
+			else orig_get_doc(dt, name)
+		)
+		try:
+			out = checkin_mod.checkin("emp@example.com", "DEV-1", 30.0444, 31.2357, mission="MM-2026-00001")
+			self.assertTrue(out["accepted"], f"Expected mission bypass accepted, got: {out}")
+			self.assertEqual(out["mission"], "MM-2026-00001")
+		finally:
+			frappe.db.exists = orig_exists
+			frappe.db.get_value = orig_get_value
+			frappe.get_all = orig_get_all
+			frappe.get_list = orig_get_list
+			frappe.get_cached_doc = orig_get_cached
+			frappe.get_doc = orig_get_doc
+			frappe.db.has_column = orig_has_col

@@ -1,0 +1,184 @@
+{
+ "actions": [],
+ "autoname": "naming_series:",
+ "creation": "2026-12-05 18:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "title",
+  "mission_type",
+  "status",
+  "column_break_mm",
+  "employee",
+  "employee_name",
+  "mission_date",
+  "allow_outdoor_checkin",
+  "section_timestamps",
+  "started_at",
+  "completed_at",
+  "total_expenses",
+  "notes",
+  "section_stops",
+  "stops",
+  "section_expenses",
+  "expenses"
+ ],
+ "fields": [
+  {
+   "default": "MM-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Naming Series",
+   "options": "MM-.YYYY.-.#####",
+   "reqd": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Mission Title",
+   "reqd": 1
+  },
+  {
+   "fieldname": "mission_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Mission Type",
+   "options": "Mobile Mission Type"
+  },
+  {
+   "default": "Planned",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Planned\nIn Progress\nCompleted\nCancelled",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_mm",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "default": "Today",
+   "fieldname": "mission_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Mission Date",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_outdoor_checkin",
+   "fieldtype": "Check",
+   "label": "Allow Outdoor Check-in"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_timestamps",
+   "fieldtype": "Section Break",
+   "label": "Timing & Notes"
+  },
+  {
+   "fieldname": "started_at",
+   "fieldtype": "Datetime",
+   "label": "Started At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "completed_at",
+   "fieldtype": "Datetime",
+   "label": "Completed At",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "total_expenses",
+   "fieldtype": "Currency",
+   "label": "Total Expenses",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "section_stops",
+   "fieldtype": "Section Break",
+   "label": "Mission Stops"
+  },
+  {
+   "fieldname": "stops",
+   "fieldtype": "Table",
+   "label": "Stops",
+   "options": "Mobile Mission Stop"
+  },
+  {
+   "fieldname": "section_expenses",
+   "fieldtype": "Section Break",
+   "label": "Mission Expenses"
+  },
+  {
+   "fieldname": "expenses",
+   "fieldtype": "Table",
+   "label": "Expenses",
+   "options": "Mobile Mission Expense"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-05 18:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Mission",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "Mobile Admin",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee",
+   "write": 1
+  }
+ ],
+ "search_fields": "title,employee,employee_name,status",
+ "sort_field": "mission_date",
+ "sort_order": "DESC",
+ "states": []
+}

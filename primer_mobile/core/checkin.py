@@ -35,6 +35,7 @@ def checkin(
 	mock_location: bool = False,
 	photo_file_id: str | None = None,
 	idempotency_key: str | None = None,
+	mission: str | None = None,
 ) -> dict:
 	device_doc_name = _resolve_device_doc_name(user, device)
 
@@ -131,7 +132,19 @@ def checkin(
 		if not allow_manual or not log_type or log_type not in {"IN", "OUT"}:
 			log_type = _derive_log_type(emp_name)
 
-		matched_location, distance, loc_details = _validate_location(pol_dict, employee, lat, lon)
+		if mission:
+			if not frappe.db.exists("Mobile Mission", mission):
+				raise ValueError("MISSION_NOT_ELIGIBLE")
+			m_doc = frappe.get_doc("Mobile Mission", mission)
+			if (
+				m_doc.employee != emp_name
+				or m_doc.status not in ("Planned", "In Progress")
+				or not cint(getattr(m_doc, "allow_outdoor_checkin", 1))
+			):
+				raise ValueError("MISSION_NOT_ELIGIBLE")
+			matched_location, distance, loc_details = None, None, {"mission": mission}
+		else:
+			matched_location, distance, loc_details = _validate_location(pol_dict, employee, lat, lon)
 
 	except ValueError as exc:
 		err_code = str(exc)
@@ -192,6 +205,8 @@ def checkin(
 			checkin_dict["pm_geolocation"] = pm_geo
 		if frappe.db.has_column("Employee Checkin", "pm_maps_link"):
 			checkin_dict["pm_maps_link"] = maps_link
+		if mission and frappe.db.has_column("Employee Checkin", "pm_mission"):
+			checkin_dict["pm_mission"] = mission
 
 		checkin_doc = frappe.get_doc(checkin_dict)
 		checkin_doc.insert(ignore_permissions=True)
@@ -221,6 +236,7 @@ def checkin(
 		"distance_meters": distance,
 		"radius_meters": loc_details.get("radius_m") if loc_details else None,
 		"maps_link": maps_link,
+		"mission": mission,
 	}
 
 	_attempt(

@@ -568,6 +568,14 @@ def setup_custom_fields() -> None:
 				"insert_after": "pm_geolocation",
 				"read_only": 1,
 			},
+			{
+				"fieldname": "pm_mission",
+				"label": "Mobile Mission",
+				"fieldtype": "Link",
+				"options": "Mobile Mission",
+				"insert_after": "pm_maps_link",
+				"read_only": 1,
+			},
 		],
 		"User": [
 			{

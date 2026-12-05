@@ -1,0 +1,96 @@
+{
+ "actions": [],
+ "autoname": "field:type_name",
+ "creation": "2026-12-05 18:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "type_name",
+  "label_ar",
+  "label_en",
+  "column_break_mmt",
+  "allow_outdoor_checkin",
+  "require_photo_on_stop",
+  "default_radius_m"
+ ],
+ "fields": [
+  {
+   "fieldname": "type_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Type Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "label_ar",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Label (Arabic)"
+  },
+  {
+   "fieldname": "label_en",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Label (English)"
+  },
+  {
+   "fieldname": "column_break_mmt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_outdoor_checkin",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Allow Outdoor Check-in"
+  },
+  {
+   "default": "0",
+   "fieldname": "require_photo_on_stop",
+   "fieldtype": "Check",
+   "label": "Require Photo on Stop"
+  },
+  {
+   "default": "300",
+   "fieldname": "default_radius_m",
+   "fieldtype": "Int",
+   "label": "Default Stop Radius (Meters)"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-05 18:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Mission Type",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "Mobile Admin",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Employee"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

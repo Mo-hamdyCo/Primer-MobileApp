@@ -86,7 +86,14 @@
   "column_break_ret",
   "default_salary_visibility",
   "payslip_pdf_enabled",
-  "allow_leave_cancel_default"
+  "allow_leave_cancel_default",
+  "tab_missions",
+  "help_missions",
+  "missions_enabled",
+  "mission_default_radius_m",
+  "column_break_mis",
+  "mission_auto_create_expense_claim",
+  "mission_require_photo_on_stop"
  ],
  "fields": [
   {
@@ -617,6 +624,48 @@
    "fieldname": "allow_leave_cancel_default",
    "fieldtype": "Check",
    "label": "Allow Leave Cancel (Default)"
+  },
+  {
+   "fieldname": "tab_missions",
+   "fieldtype": "Tab Break",
+   "label": "Missions"
+  },
+  {
+   "fieldname": "help_missions",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>إدارة المأموريات | Missions</b><br>تفعيل مأموريات العمل الميداني للمندوبين والسائقين، ونصف قطر التوقف الافتراضي، وإنشاء مطالبات المصاريف.<br><i>Configures field missions for reps/drivers, default stop radius, and Expense Claim integration.</i></div>"
+  },
+  {
+   "default": "1",
+   "description": "تفعيل وحدة المأموريات في التطبيق",
+   "fieldname": "missions_enabled",
+   "fieldtype": "Check",
+   "label": "Missions Enabled"
+  },
+  {
+   "default": "300",
+   "description": "نصف القطر الافتراضي بالمتر لتسجيل الوصول عند نقاط المأمورية",
+   "fieldname": "mission_default_radius_m",
+   "fieldtype": "Int",
+   "label": "Default Mission Stop Radius (m)"
+  },
+  {
+   "fieldname": "column_break_mis",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "description": "إنشاء مطالبة مصاريف (Expense Claim) تلقائياً بحالة مسودة عند تسجيل مصروف مأمورية",
+   "fieldname": "mission_auto_create_expense_claim",
+   "fieldtype": "Check",
+   "label": "Auto-create Expense Claim"
+  },
+  {
+   "default": "0",
+   "description": "إلزام الموظف بإرفاق صورة عند إتمام نقطة المأمورية",
+   "fieldname": "mission_require_photo_on_stop",
+   "fieldtype": "Check",
+   "label": "Require Photo on Stop"
   }
  ],
  "issingle": 1,

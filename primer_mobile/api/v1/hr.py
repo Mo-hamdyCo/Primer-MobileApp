@@ -297,6 +297,7 @@ def checkin(
 	log_type: str | None = None,
 	reason: str | None = None,
 	photo_file_id: str | None = None,
+	mission: str | None = None,
 ) -> dict:
 	"""Process mobile check-in with server-side validation and audit trail."""
 	require_mobile_session()
@@ -326,6 +327,7 @@ def checkin(
 			mock_location=effective_is_mock,
 			photo_file_id=photo_file_id,
 			idempotency_key=effective_idempotency,
+			mission=mission,
 		)
 
 		if not res.get("accepted"):
@@ -355,6 +357,7 @@ def checkin(
 			"distance_m": res.get("distance_meters"),
 			"radius_m": res.get("radius_meters"),
 			"maps_link": res.get("maps_link"),
+			"mission": res.get("mission"),
 			"flags": [],
 		}
 	except frappe.TooManyRequestsError:

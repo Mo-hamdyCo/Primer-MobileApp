@@ -9,3 +9,4 @@ primer_mobile.patches.backfill_mobile_location_geolocation
 primer_mobile.patches.v1_1
 primer_mobile.patches.v1_2_simplify_v3
 primer_mobile.patches.v1_3_locations_v3
+primer_mobile.patches.v1_4_missions_v3
