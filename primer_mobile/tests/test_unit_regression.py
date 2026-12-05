@@ -426,3 +426,27 @@ class TestUnitRegressionV3(unittest.TestCase):
 			self.assertEqual(out["employee_checkin"], "EMP-CHK-99")
 		finally:
 			frappe.cache = orig_cache
+
+	def test_phase4_public_handshake_additive_fields(self):
+		frappe = sys.modules["frappe"]
+		public_mod = importlib.import_module("primer_mobile.api.v1.public")
+		orig_get_cached = frappe.get_cached_doc
+		frappe.get_cached_doc = lambda dt, name=None: frappe._dict(
+			enabled=1,
+			maintenance_mode=0,
+			api_version=1,
+			min_version_code=1,
+			latest_version_code=1,
+			latest_version_name="1.0.0",
+			force_update=0,
+			app_display_name="Primers HR",
+			company_logo="/files/logo.png",
+		)
+		try:
+			res = public_mod.handshake(app_version_code=1)
+			self.assertEqual(res["status"], "OK")
+			self.assertEqual(res["canonical_url"], "https://primers.cloud")
+			self.assertEqual(res["company_name"], "Primers HR")
+			self.assertEqual(res["logo_url"], "/files/logo.png")
+		finally:
+			frappe.get_cached_doc = orig_get_cached

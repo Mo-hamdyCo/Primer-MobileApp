@@ -15,7 +15,7 @@ Required authenticated headers:
 ## Endpoints Summary
 
 ### 1. Public & Auth
-- `GET public.handshake(app_version_code=None)` — returns `{api_version, status, min_version_code, latest_version_code, latest_version_name, force_update, message}` (`status`: `OK | DISABLED | MAINTENANCE | UPDATE_REQUIRED`).
+- `GET public.handshake(app_version_code=None)` — returns `{api_version, status, min_version_code, latest_version_code, latest_version_name, force_update, message, canonical_url, company_name, logo_url}` (`status`: `OK | DISABLED | MAINTENANCE | UPDATE_REQUIRED`).
 - `POST auth.issue_session(device_id, platform="ANDROID", app_version_code=None, device_name=None)` — requires native Frappe login; returns `{access_token, refresh_token, expires_in_seconds, access_expires_at, refresh_expires_at, device, status}`.
 - `POST auth.refresh(refresh_token, device_id)` — guest-allowed rotating refresh; returns new token pair; honors grace window; rejects revoked/blocked/expired devices.
 - `POST auth.logout()` — revokes current device session.
