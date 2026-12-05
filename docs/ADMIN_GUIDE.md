@@ -21,3 +21,9 @@
 - **Notifications:** `push_enabled`, `fcm_transport` (`DIRECT`/`RELAY`), Firebase credentials (encrypted), `log_successful_pushes` (off by default), `push_concurrency` (10), `categories` table.
 - **Maps & Branding:** `map_tile_url` (OSM default), `map_attribution`, zoom bounds, `company_name`, `app_display_name`, `brand_logo`, `accent_color`, support contact.
 - **Payroll & Leave:** `payslip_print_format`, `payslip_require_submitted`, `default_salary_visibility`, `payslip_pdf_enabled`, `allow_leave_cancel_default`.
+
+## Production Scale & Worker Topology (Phase 3)
+- **Gunicorn workers:** set `gunicorn_workers = (2 * CPU) + 1` (minimum 4 for 1,000+ active devices) in `sites/common_site_config.json`.
+- **Dedicated push worker:** add a supervisor program or run `bench worker --queue mobile_push` alongside `default/short/long` workers so 200-user broadcast chunks never delay interactive ERP jobs.
+- **Redis sizing:** allocate `maxmemory >= 512mb` with `allkeys-lru` on `redis_cache`; hot-path auth keys (`pm:auth:*`) use `<= 300s` TTL and bootstrap keys (`pm:bootstrap:*`) auto-version on `config_version`.
+- **Diagnostics:** open **Primers Mobile Settings -> Preview / Tools -> Health Check** (or call `primer_mobile.api.v1.admin.get_health`) to verify Redis, FCM, profiles, and 24h error rates.

@@ -23,6 +23,7 @@ from frappe.utils import (
 )
 
 from primer_mobile.core.access import get_employee, profile_features, resolve_profile
+from primer_mobile.core.auth import _rate_limit_check
 from primer_mobile.core.checkin import checkin as create_checkin
 from primer_mobile.core.errors import make_error_response
 from primer_mobile.core.mobile_api import require_mobile_session
@@ -81,6 +82,15 @@ def get_home() -> dict:
 	"""Home screen summary. Every section is gated independently."""
 	require_mobile_session()
 	user = frappe.session.user
+	today_str = nowdate()
+	cache_key = f"pm:home:{user}:{today_str}"
+	try:
+		cached = frappe.cache.get_value(cache_key)
+		if isinstance(cached, dict) and "today" in cached:
+			return cached
+	except Exception:
+		pass
+
 	profile = resolve_profile(user)
 	if not profile:
 		frappe.local.response.http_status_code = 403
@@ -89,7 +99,6 @@ def get_home() -> dict:
 	entitled_keys = {f.feature_key for f in profile_features(profile) if f.release_state == "AVAILABLE"}
 	employee = get_employee(user)
 
-	today_str = nowdate()
 	now_dt = now_datetime()
 
 	# 1. Today Check-in summary
@@ -207,7 +216,7 @@ def get_home() -> dict:
 
 	unreads = unread_count(user)["count"]
 
-	return {
+	result = {
 		"today": today_summary,
 		"shift": shift_info,
 		"leave_summary": leave_summary,
@@ -216,6 +225,11 @@ def get_home() -> dict:
 		"unread_count": unreads,
 		"server_time_utc": now_dt.isoformat() + "Z",
 	}
+	try:
+		frappe.cache.set_value(cache_key, result, expires_in_sec=30)
+	except Exception:
+		pass
+	return result
 
 
 # ---------------------------------------------------------------------------
@@ -289,6 +303,7 @@ def checkin(
 	try:
 		header_device = frappe.get_request_header("X-Device-Id")
 		effective_device = header_device or device_id or getattr(frappe.local, "mobile_session", {}).get("device") or "UNKNOWN_DEVICE"
+		_rate_limit_check("checkin", f"{frappe.session.user}:{effective_device}", limit=20, window_seconds=60)
 
 		header_idempotency = frappe.get_request_header("X-Idempotency-Key") or frappe.get_request_header("Idempotency-Key")
 		effective_idempotency = header_idempotency or idempotency_key
@@ -318,6 +333,11 @@ def checkin(
 			details = res.get("details")
 			return make_error_response(code, details=details, http_status_code=400)
 
+		try:
+			frappe.cache.delete_value(f"pm:home:{frappe.session.user}:{nowdate()}")
+		except Exception:
+			pass
+
 		return {
 			"ok": True,
 			"log_name": res.get("employee_checkin"),
@@ -333,6 +353,8 @@ def checkin(
 			else None,
 			"flags": [],
 		}
+	except frappe.TooManyRequestsError:
+		return make_error_response("RATE_LIMITED", http_status_code=429)
 	except Exception:
 		frappe.log_error(title="primer_mobile checkin", message=frappe.get_traceback())
 		return make_error_response("INTERNAL_ERROR", http_status_code=500)

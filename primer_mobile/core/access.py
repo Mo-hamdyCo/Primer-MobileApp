@@ -75,7 +75,7 @@ def resolve_profile(user: str) -> dict | None:
 
 	# Also evaluate Settings Access Rules tab if no profile assignment matched (or with higher specificity)
 	try:
-		settings = frappe.get_single("Primers Mobile Settings")
+		settings = frappe.get_cached_doc("Primers Mobile Settings")
 		for rule in getattr(settings, "profile_rules", None) or []:
 			if not cint(rule.get("enabled", 1)) or not rule.get("profile"):
 				continue
@@ -95,7 +95,7 @@ def resolve_profile(user: str) -> dict | None:
 		return None
 
 	best_profile_name = sorted(candidates)[0][2]
-	doc = frappe.get_doc("Mobile Access Profile", best_profile_name)
+	doc = frappe.get_cached_doc("Mobile Access Profile", best_profile_name)
 	return doc.as_dict() if cint(doc.enabled) else None
 
 
@@ -289,11 +289,20 @@ def get_user_roles_flags(user: str) -> dict[str, bool]:
 
 def bootstrap(user: str) -> dict:
 	"""Construct the complete, authoritative Bootstrap payload for the client."""
+	settings = frappe.get_cached_doc("Primers Mobile Settings")
+	cfg_ver = cint(getattr(settings, "config_version", 0) or 0)
+	cache_key = f"pm:bootstrap:{user}:v{cfg_ver}"
+	try:
+		cached = frappe.cache.get_value(cache_key)
+		if isinstance(cached, dict) and "access_granted" in cached:
+			return cached
+	except Exception:
+		pass
+
 	profile = resolve_profile(user)
 	if not profile:
 		return {"access_granted": False, "reason": "NO_PROFILE"}
 
-	settings = frappe.get_single("Primers Mobile Settings")
 	employee = get_employee(user)
 	entitled_features = profile_features(profile)
 	entitled_keys = {f.feature_key for f in entitled_features}
@@ -430,9 +439,9 @@ def bootstrap(user: str) -> dict:
 	user_doc = frappe.get_doc("User", user)
 	roles_flags = get_user_roles_flags(user)
 
-	return {
+	result = {
 		"access_granted": True,
-		"config_version": cint(settings.config_version),
+		"config_version": cfg_ver,
 		"server_timezone": get_system_timezone(),
 		"currency": frappe.db.get_default("currency") or "EGP",
 		"week_start": cint(frappe.db.get_single_value("System Settings", "first_day_of_the_week") or 0),
@@ -474,14 +483,14 @@ def bootstrap(user: str) -> dict:
 			"allow_quiet_hours": bool(cint(profile.get("allow_quiet_hours", 1))),
 		},
 		"maps": {
-			"tile_url_template": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-			"attribution": "© OpenStreetMap contributors",
-			"min_zoom": 3,
-			"max_zoom": 19,
+			"tile_url_template": getattr(settings, "map_tile_url", None) or "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+			"attribution": getattr(settings, "map_attribution", None) or "© OpenStreetMap contributors",
+			"min_zoom": cint(getattr(settings, "map_min_zoom", 3) or 3),
+			"max_zoom": cint(getattr(settings, "map_max_zoom", 19) or 19),
 		},
 		"branding": {
 			"name": settings.app_display_name or "Primers Mobile",
-			"logo_url": None,
+			"logo_url": getattr(settings, "company_logo", None) or None,
 			"accent_color": settings.accent_color or "#00BFFF",
 		},
 		"firebase": {
@@ -500,3 +509,8 @@ def bootstrap(user: str) -> dict:
 		"kpis": kpis,
 		"approval_sources": formatted_approval_sources,
 	}
+	try:
+		frappe.cache.set_value(cache_key, result, expires_in_sec=300)
+	except Exception:
+		pass
+	return result

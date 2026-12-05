@@ -36,11 +36,15 @@ def _install_frappe_stub():
 	class DoesNotExistError(Exception):
 		pass
 
+	class TooManyRequestsError(Exception):
+		pass
+
 	frappe._dict = _Dict
 	frappe.AuthenticationError = AuthenticationError
 	frappe.PermissionError = PermissionError
 	frappe.ValidationError = ValidationError
 	frappe.DoesNotExistError = DoesNotExistError
+	frappe.TooManyRequestsError = TooManyRequestsError
 	frappe._ = lambda msg, *a, **kw: msg
 	frappe.local = _Dict(
 		response=_Dict(),
@@ -49,6 +53,7 @@ def _install_frappe_stub():
 		lang="ar",
 	)
 	frappe.session = frappe.local.session
+	frappe.request = _Dict(path="/api/method/primer_mobile.api.v1.hr.get_home")
 	frappe.flags = _Dict(in_test=False)
 	frappe.whitelist = lambda *a, **kw: (lambda fn: fn)
 	frappe.throw = lambda msg, exc=ValidationError, **kw: (_ for _ in ()).throw(exc(msg))
@@ -57,18 +62,22 @@ def _install_frappe_stub():
 	frappe.get_request_header = lambda name, default=None: default
 	frappe.has_permission = lambda *a, **kw: False
 	frappe.get_roles = lambda *a, **kw: ["Employee"]
+	frappe.enqueue = lambda *a, **kw: None
 	frappe.cache = _Dict(get_value=lambda k: None, set_value=lambda k, v, **kw: None, delete_value=lambda k: None)
 	frappe.db = _Dict(
 		exists=lambda *a, **kw: False,
 		get_value=lambda *a, **kw: None,
 		get_single_value=lambda *a, **kw: None,
 		set_value=lambda *a, **kw: None,
+		delete=lambda *a, **kw: None,
+		count=lambda *a, **kw: 0,
 		has_column=lambda *a, **kw: False,
 		table_exists=lambda *a, **kw: True,
 		commit=lambda: None,
 		sql=lambda *a, **kw: [],
 	)
 	frappe.get_all = lambda *a, **kw: []
+	frappe.get_list = lambda *a, **kw: []
 	frappe.get_doc = lambda *a, **kw: _Dict(insert=lambda **ikw: _Dict(name="CHK-001", time=datetime.now(), log_type="IN"), set=lambda *sa, **sk: None, save=lambda **skw: None, flags=_Dict())
 	frappe.get_single = lambda *a, **kw: frappe.get_doc()
 	frappe.get_cached_doc = lambda *a, **kw: frappe.get_doc()
@@ -85,6 +94,7 @@ def _install_frappe_stub():
 		v if isinstance(v, datetime) else datetime.fromisoformat(str(v).replace("Z", "+00:00"))
 	)
 	utils.add_to_date = lambda dt, **kw: dt
+	utils.add_days = lambda dt, days=0: dt
 	utils.get_system_timezone = lambda: "Africa/Cairo"
 	utils.get_url = lambda *a, **kw: "https://primers.cloud"
 
@@ -268,3 +278,151 @@ class TestUnitRegressionV3(unittest.TestCase):
 		self.assertEqual(access_mod.normalize_checkin_mode("FIELD"), "ANYWHERE_WITH_GPS")
 		self.assertEqual(access_mod.normalize_checkin_mode("ANY_WITH_LOCATION"), "ANYWHERE_WITH_GPS")
 		self.assertEqual(access_mod.normalize_checkin_mode("ANY_WITH_REASON"), "ANYWHERE_WITH_REASON")
+
+	def test_phase3_auth_cache_hit_and_invalidation(self):
+		frappe = sys.modules["frappe"]
+		auth_mod = importlib.import_module("primer_mobile.core.auth")
+		mem: dict[str, object] = {}
+		orig_cache = frappe.cache
+		orig_header = frappe.get_request_header
+		orig_get_cached = frappe.get_cached_doc
+		orig_set_user = getattr(frappe, "set_user", None)
+		orig_get_value = frappe.db.get_value
+		orig_set_value = frappe.db.set_value
+
+		tok = "secret_token_value"
+		tok_hash = auth_mod._digest(tok)
+		mem[f"pm:auth:{tok_hash}"] = {
+			"name": "MDEV-01",
+			"user": "emp@example.com",
+			"device_id": "DEV-01",
+			"enabled": 1,
+			"status": "ACTIVE",
+			"access_expires_at": "2030-01-01 00:00:00",
+			"session_epoch": 1,
+			"last_seen_at": "2026-12-05 09:59:00",
+		}
+		frappe.cache = frappe._dict(
+			get_value=lambda k: mem.get(k),
+			set_value=lambda k, v, **kw: mem.__setitem__(k, v),
+			delete_value=lambda k: mem.pop(k, None),
+		)
+		frappe.get_request_header = lambda k, default=None: f"Bearer {tok}" if k == "Authorization" else ("DEV-01" if k == "X-Device-Id" else default)
+		frappe.get_cached_doc = lambda dt, name=None: frappe._dict(session_epoch=1)
+		frappe.set_user = lambda u: setattr(frappe.session, "user", u)
+		# Fail DB lookup if called on cache hit
+		frappe.db.get_value = lambda *a, **kw: (_ for _ in ()).throw(AssertionError("DB queried on cache hit!"))
+		frappe.db.set_value = lambda *a, **kw: None
+		try:
+			auth_mod.authenticate_mobile_bearer()
+			self.assertEqual(frappe.local.mobile_session["device"], "MDEV-01")
+
+			# Invalidating cache clears Redis key
+			auth_mod.invalidate_token_cache(tok_hash)
+			self.assertNotIn(f"pm:auth:{tok_hash}", mem)
+		finally:
+			frappe.cache = orig_cache
+			frappe.get_request_header = orig_header
+			frappe.get_cached_doc = orig_get_cached
+			frappe.set_user = orig_set_user
+			frappe.db.get_value = orig_get_value
+			frappe.db.set_value = orig_set_value
+
+	def test_phase3_notify_users_chunks_200(self):
+		frappe = sys.modules["frappe"]
+		disp = importlib.import_module("primer_mobile.notifications.dispatcher")
+		calls = []
+		orig_enqueue = frappe.enqueue
+		frappe.enqueue = lambda method, **kw: calls.append((method, kw.get("queue"), len(kw.get("users", []))))
+		try:
+			users = [f"u{i}@example.com" for i in range(450)] + ["u0@example.com"]
+			res = disp.notify_users(users, "Title", "Body")
+			self.assertEqual(res["total_users"], 450)
+			self.assertEqual(res["queued_chunks"], 3)
+			self.assertEqual([c[2] for c in calls], [200, 200, 50])
+			self.assertTrue(all(c[1] == "mobile_push" for c in calls))
+		finally:
+			frappe.enqueue = orig_enqueue
+
+	def test_phase3_admin_get_health_and_batched_purge(self):
+		frappe = sys.modules["frappe"]
+		admin_mod = importlib.import_module("primer_mobile.api.v1.admin")
+		purge_mod = importlib.import_module("primer_mobile.tasks.purge")
+
+		mem = {}
+		orig_cache = frappe.cache
+		orig_roles = frappe.get_roles
+		orig_get_cached = frappe.get_cached_doc
+		orig_count = frappe.db.count
+		orig_get_all = frappe.get_all
+		orig_delete = frappe.db.delete
+		orig_commit = frappe.db.commit
+
+		frappe.cache = frappe._dict(
+			get_value=lambda k: mem.get(k),
+			set_value=lambda k, v, **kw: mem.__setitem__(k, v),
+			delete_value=lambda k: mem.__popitem__ if False else mem.pop(k, None),
+		)
+		frappe.get_roles = lambda: ["System Manager"]
+		frappe.get_cached_doc = lambda dt, name=None: frappe._dict(
+			enabled=1,
+			default_profile="All",
+			firebase_project_id="proj-1",
+			get_password=lambda k: '{"type":"service_account"}',
+		)
+		frappe.db.count = lambda dt, filters=None: 5
+		deleted_batches = []
+		commits = []
+
+		batch_calls = [0]
+
+		def _fake_get_all(doctype, filters=None, pluck=None, limit_page_length=None, **kw):
+			batch_calls[0] += 1
+			if batch_calls[0] == 1:
+				return ["ROW-1", "ROW-2"]
+			return []
+
+		frappe.get_all = _fake_get_all
+		frappe.db.delete = lambda dt, flt: deleted_batches.append((dt, flt))
+		frappe.db.commit = lambda: commits.append(1)
+		try:
+			health = admin_mod.get_health()
+			self.assertTrue(health["ok"])
+			self.assertTrue(health["metrics"]["redis_ok"])
+			self.assertGreaterEqual(len(health["checks"]), 5)
+
+			deleted = purge_mod._delete_in_batches("Mobile Log", {"modified": ["<", "2026-01-01"]}, chunk_size=2)
+			self.assertEqual(deleted, 2)
+			self.assertEqual(len(commits), 1)
+			self.assertEqual(len(deleted_batches), 1)
+		finally:
+			frappe.cache = orig_cache
+			frappe.get_roles = orig_roles
+			frappe.get_cached_doc = orig_get_cached
+			frappe.db.count = orig_count
+			frappe.get_all = orig_get_all
+			frappe.db.delete = orig_delete
+			frappe.db.commit = orig_commit
+
+	def test_phase3_checkin_idempotency_short_circuit(self):
+		frappe = sys.modules["frappe"]
+		checkin_mod = importlib.import_module("primer_mobile.core.checkin")
+		orig_cache = frappe.cache
+		expected = {
+			"accepted": True,
+			"employee_checkin": "EMP-CHK-99",
+			"time": "2026-12-05 09:00:00",
+			"log_type": "IN",
+			"matched_location": "LOC-HQ",
+			"distance_meters": 5.0,
+		}
+		frappe.cache = frappe._dict(
+			get_value=lambda k: expected if k == "pm:idem:emp@example.com:IDEM-1" else None,
+			set_value=lambda *a, **kw: None,
+			delete_value=lambda *a, **kw: None,
+		)
+		try:
+			out = checkin_mod.checkin("emp@example.com", "DEV-1", 30.0, 31.0, idempotency_key="IDEM-1")
+			self.assertEqual(out["employee_checkin"], "EMP-CHK-99")
+		finally:
+			frappe.cache = orig_cache

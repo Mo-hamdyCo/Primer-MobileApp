@@ -54,6 +54,9 @@ def upload_file(purpose: str = "checkin_photo") -> dict:
 	device_id = frappe.get_request_header("X-Device-Id")
 	user = frappe.session.user
 
+	from primer_mobile.core.auth import _rate_limit_check
+	_rate_limit_check("upload", f"{user}:{device_id or ''}", limit=30, window_seconds=60)
+
 	if purpose not in {"checkin_photo", "leave_attachment"}:
 		frappe.throw(_("Invalid upload purpose."), frappe.ValidationError)
 

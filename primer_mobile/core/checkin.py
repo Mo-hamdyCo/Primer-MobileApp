@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from math import asin, cos, radians, sin, sqrt
 
@@ -36,6 +37,36 @@ def checkin(
 	idempotency_key: str | None = None,
 ) -> dict:
 	device_doc_name = _resolve_device_doc_name(user, device)
+
+	# Fast idempotency short-circuit (Redis -> indexed Mobile Log)
+	if idempotency_key:
+		idem_cache_key = f"pm:idem:{user}:{idempotency_key}"
+		try:
+			cached_idem = frappe.cache.get_value(idem_cache_key)
+			if isinstance(cached_idem, dict) and cached_idem.get("accepted"):
+				return cached_idem
+		except Exception:
+			pass
+		try:
+			if frappe.db.table_exists("Mobile Log"):
+				prev_log = frappe.db.get_value(
+					"Mobile Log",
+					{
+						"log_type": "Check-in",
+						"user": user,
+						"idempotency_key": idempotency_key,
+						"status": "ACCEPTED",
+					},
+					["meta_json", "matched_location", "distance_meters", "creation"],
+					as_dict=True,
+				)
+				if prev_log and prev_log.get("meta_json"):
+					parsed = json.loads(prev_log["meta_json"])
+					if isinstance(parsed, dict) and parsed.get("accepted"):
+						return parsed
+		except Exception:
+			pass
+
 	employee = get_employee(user)
 	if not employee:
 		return _reject(user, None, device_doc_name, "NO_ACTIVE_EMPLOYEE")
@@ -162,6 +193,15 @@ def checkin(
 			idempotency_key=idempotency_key,
 		)
 
+	result_payload = {
+		"accepted": True,
+		"employee_checkin": checkin_doc.name,
+		"time": checkin_doc.time,
+		"log_type": checkin_doc.log_type,
+		"matched_location": matched_location,
+		"distance_meters": distance,
+	}
+
 	_attempt(
 		user,
 		emp_name,
@@ -176,16 +216,32 @@ def checkin(
 		is_mock=cint(mock_location),
 		photo_file=photo_file_id,
 		idempotency_key=idempotency_key,
+		meta_json=json.dumps(
+			{
+				"accepted": True,
+				"employee_checkin": checkin_doc.name,
+				"time": str(checkin_doc.time),
+				"log_type": checkin_doc.log_type,
+				"matched_location": matched_location,
+				"distance_meters": distance,
+			}
+		),
 	)
 
-	return {
-		"accepted": True,
-		"employee_checkin": checkin_doc.name,
-		"time": checkin_doc.time,
-		"log_type": checkin_doc.log_type,
-		"matched_location": matched_location,
-		"distance_meters": distance,
-	}
+	if idempotency_key:
+		try:
+			frappe.cache.set_value(
+				f"pm:idem:{user}:{idempotency_key}",
+				{
+					**result_payload,
+					"time": str(checkin_doc.time),
+				},
+				expires_in_sec=86400,
+			)
+		except Exception:
+			pass
+
+	return result_payload
 
 
 def _feature_available(profile: dict, key: str) -> bool:
@@ -309,6 +365,7 @@ def _attempt(
 	is_mock: int = 0,
 	photo_file: str | None = None,
 	idempotency_key: str | None = None,
+	meta_json: str | None = None,
 ) -> None:
 	req_id = frappe.generate_hash(length=16)
 	try:
@@ -329,6 +386,7 @@ def _attempt(
 					"distance_meters": distance,
 					"request_id": req_id,
 					"idempotency_key": idempotency_key,
+					"meta_json": meta_json,
 				}
 			).insert(ignore_permissions=True)
 		if frappe.db.table_exists("Mobile Checkin Attempt"):

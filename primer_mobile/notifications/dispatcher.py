@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, time
 
 import frappe
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 # Maximum push attempts before giving up
 MAX_ATTEMPTS = 4
+PUSH_CHUNK_SIZE = 200
 # Backoff multiplier in minutes: attempt 1→2min, 2→8min, 3→32min
 _BACKOFF_BASE = 2
 _BACKOFF_FACTOR = 4
@@ -95,6 +97,222 @@ def retry_pending_pushes() -> None:
 			_retry_log(row.name, row.notification, row.device)
 		except Exception:
 			frappe.log_error(title=f"Push retry failed for log {row.name}")
+
+
+def notify_users(
+	users: list[str],
+	title_en: str,
+	body_en: str,
+	*,
+	title_ar: str | None = None,
+	body_ar: str | None = None,
+	category: str | None = None,
+	notification_type: str = "system",
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+	collapse_key: str | None = None,
+	ttl_seconds: int | None = None,
+) -> dict:
+	"""Enqueue push & in-app notification delivery in chunks of 200 users on queue 'mobile_push'."""
+	unique_users: list[str] = []
+	seen: set[str] = set()
+	for u in users or []:
+		if u and u not in seen:
+			seen.add(u)
+			unique_users.append(u)
+
+	if not unique_users:
+		return {"queued_chunks": 0, "total_users": 0}
+
+	chunks = [unique_users[i : i + PUSH_CHUNK_SIZE] for i in range(0, len(unique_users), PUSH_CHUNK_SIZE)]
+	for chunk in chunks:
+		frappe.enqueue(
+			"primer_mobile.notifications.dispatcher._process_push_chunk",
+			queue="mobile_push",
+			timeout=300,
+			users=chunk,
+			title_en=title_en,
+			body_en=body_en,
+			title_ar=title_ar or title_en,
+			body_ar=body_ar or body_en,
+			category=category,
+			notification_type=notification_type,
+			reference_doctype=reference_doctype,
+			reference_name=reference_name,
+			collapse_key=collapse_key,
+			ttl_seconds=ttl_seconds,
+		)
+	return {"queued_chunks": len(chunks), "total_users": len(unique_users)}
+
+
+def _process_push_chunk(
+	users: list[str],
+	title_en: str,
+	body_en: str,
+	*,
+	title_ar: str | None = None,
+	body_ar: str | None = None,
+	category: str | None = None,
+	notification_type: str = "system",
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+	collapse_key: str | None = None,
+	ttl_seconds: int | None = None,
+) -> dict[str, int]:
+	"""Worker handler for one 200-user chunk: batch DB reads + ThreadPoolExecutor FCM calls."""
+	from primer_mobile.notifications.fcm import FCMError, InvalidTokenError, send_data_message
+
+	if not users:
+		return {"sent": 0, "skipped": 0, "failed": 0}
+
+	settings = frappe.get_cached_doc("Primers Mobile Settings")
+	push_concurrency = max(1, min(cint(getattr(settings, "push_concurrency", 8) or 8), 32))
+	log_success = cint(getattr(settings, "log_successful_pushes", 0))
+	cat_doc = frappe.get_cached_doc("Mobile Notification Category", category) if category else None
+	high_priority = (cat_doc.importance == "high") if cat_doc else False
+
+	# 1. Batch fetch active devices for all chunk users (no N+1)
+	devices = frappe.get_all(
+		"Mobile Device",
+		filters={"user": ["in", users], "enabled": 1, "status": "ACTIVE"},
+		fields=["name", "user", "notification_prefs_json"],
+	)
+	devices_by_user: dict[str, list] = {}
+	for d in devices:
+		devices_by_user.setdefault(d.user, []).append(d)
+
+	# 2. Batch fetch user category opt-outs (no N+1)
+	disabled_users: set[str] = set()
+	if cat_doc and not cint(cat_doc.is_mandatory):
+		pref_rows = frappe.get_all(
+			"Mobile User Notification Setting",
+			filters={"user": ["in", users], "category": cat_doc.name, "enabled": 0},
+			pluck="user",
+		)
+		disabled_users.update(pref_rows)
+
+	sent_count = 0
+	skipped_count = 0
+	failed_count = 0
+	send_jobs: list[tuple[str, str, str, dict[str, str], str]] = []
+
+	for u in users:
+		notif = frappe.get_doc(
+			{
+				"doctype": "Mobile Notification",
+				"user": u,
+				"title_en": title_en,
+				"body_en": body_en,
+				"title_ar": title_ar or title_en,
+				"body_ar": body_ar or body_en,
+				"category": category,
+				"notification_type": notification_type,
+				"reference_doctype": reference_doctype,
+				"reference_name": reference_name,
+			}
+		)
+		notif.insert(ignore_permissions=True)
+
+		user_devs = devices_by_user.get(u, [])
+		if not user_devs:
+			continue
+
+		if u in disabled_users:
+			for d in user_devs:
+				_write_log(notif, d, "SKIPPED", "PREFERENCE_DISABLED")
+				skipped_count += 1
+			continue
+
+		payload = _build_payload(notif, cat_doc)
+		for d in user_devs:
+			raw_token = _get_fcm_token(d)
+			if not raw_token:
+				_write_log(notif, d, "SKIPPED", "NO_FCM_TOKEN")
+				skipped_count += 1
+				continue
+			dedup_key = _build_dedup_key(d.name, notif)
+			log_name = _write_log(notif, d, "PENDING", dedup_key=dedup_key)
+			send_jobs.append((log_name, d.name, raw_token, payload, u))
+
+	if not send_jobs:
+		return {"sent": 0, "skipped": skipped_count, "failed": 0}
+
+	# 3. Execute HTTP FCM posts concurrently outside DB writes (DB updates run on main thread)
+	results: list[tuple[str, str, str, str | None, int | None, str | None]] = []
+	with ThreadPoolExecutor(max_workers=push_concurrency) as pool:
+		future_map = {
+			pool.submit(
+				send_data_message,
+				token,
+				payload,
+				high_priority=high_priority,
+				collapse_key=collapse_key,
+				ttl_seconds=ttl_seconds,
+			): (log_name, dev_name, token)
+			for log_name, dev_name, token, payload, _u in send_jobs
+		}
+		for fut in as_completed(future_map):
+			log_name, dev_name, token = future_map[fut]
+			try:
+				msg_id = fut.result()
+				results.append(("SENT", log_name, token, msg_id, None, None))
+			except InvalidTokenError:
+				results.append(("INVALID", log_name, token, None, None, "INVALID_TOKEN"))
+			except FCMError as exc:
+				results.append(("FAILED", log_name, token, None, exc.retry_after_seconds if exc.retryable else -1, exc.code))
+			except Exception:
+				results.append(("FAILED", log_name, token, None, -1, "UNEXPECTED"))
+
+	# 4. Persist results on main worker thread cleanly
+	for status_kind, log_name, token, msg_id, retry_secs, err_code in results:
+		if status_kind == "SENT":
+			frappe.db.set_value(
+				"Mobile Push Log",
+				log_name,
+				{
+					"status": "SENT",
+					"attempt_count": 1,
+					"provider_message_id": (msg_id or "")[:255],
+					"sent_at": now_datetime(),
+					"error_code": None,
+					"next_retry_at": None,
+				},
+				update_modified=False,
+			)
+			if log_success:
+				_write_mobile_push_log(log_name, "SUCCESS", "SENT")
+			sent_count += 1
+		elif status_kind == "INVALID":
+			_deactivate_fcm_token(token)
+			frappe.db.set_value(
+				"Mobile Push Log",
+				log_name,
+				{"status": "FAILED", "attempt_count": 1, "error_code": "INVALID_TOKEN"},
+				update_modified=False,
+			)
+			_write_mobile_push_log(log_name, "FAILED", "INVALID_TOKEN")
+			failed_count += 1
+		else:
+			next_retry = None
+			if retry_secs is None:
+				next_retry = add_to_date(now_datetime(), minutes=_backoff_minutes(1))
+			elif retry_secs > 0:
+				next_retry = add_to_date(now_datetime(), seconds=retry_secs)
+			frappe.db.set_value(
+				"Mobile Push Log",
+				log_name,
+				{
+					"status": "FAILED",
+					"attempt_count": 1,
+					"error_code": (err_code or "FAILED")[:100],
+					"next_retry_at": next_retry,
+				},
+				update_modified=False,
+			)
+			_write_mobile_push_log(log_name, "FAILED", (err_code or "FAILED")[:100])
+			failed_count += 1
+
+	return {"sent": sent_count, "skipped": skipped_count, "failed": failed_count}
 
 
 # ---------------------------------------------------------------------------
@@ -271,7 +489,13 @@ def _attempt_send(log_name: str, fcm_token: str, payload: dict, *, high_priority
 		_write_mobile_push_log(log_name, "FAILED", "INVALID_TOKEN")
 		return "FAILED"
 	except FCMError as exc:
-		next_retry = add_to_date(now_datetime(), minutes=_backoff_minutes(attempt_count)) if exc.retryable else None
+		if exc.retryable:
+			if getattr(exc, "retry_after_seconds", None):
+				next_retry = add_to_date(now_datetime(), seconds=exc.retry_after_seconds)
+			else:
+				next_retry = add_to_date(now_datetime(), minutes=_backoff_minutes(attempt_count))
+		else:
+			next_retry = None
 		frappe.db.set_value(
 			"Mobile Push Log",
 			log_name,

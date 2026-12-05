@@ -37,4 +37,4 @@ Required authenticated headers:
 - `GET notifications.get_prefs`, `POST notifications.update_prefs`, `POST notifications.list`, `mark_as_read`, `mark_all_read_endpoint`, `GET unread_count_endpoint`.
 
 ### 5. Admin (Desk Only)
-- `admin.test_fcm_configuration`, `admin.send_test_push`, `admin.preview_bootstrap`, `admin.create_default_configuration`, `admin.force_relogin`, `admin.block_device`, `admin.unblock_device`, `admin.force_relogin_all`.
+- `admin.test_fcm_configuration`, `admin.send_test_push`, `admin.preview_bootstrap`, `admin.create_default_configuration`, `admin.force_relogin`, `admin.block_device`, `admin.unblock_device`, `admin.force_relogin_all`, `admin.get_health`.
