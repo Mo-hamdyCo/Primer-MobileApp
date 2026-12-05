@@ -5,9 +5,11 @@
  "engine": "InnoDB",
  "field_order": [
   "user",
+  "employee",
   "device_id",
   "device_name",
   "enabled",
+  "os_notifications_enabled",
   "column_break_dev",
   "platform",
   "app_version_code",
@@ -26,7 +28,8 @@
   "session_epoch",
   "session_started_at",
   "last_refresh_at",
-  "revoked_at"
+  "revoked_at",
+  "notification_prefs_json"
  ],
  "fields": [
   {
@@ -36,7 +39,16 @@
    "in_list_view": 1,
    "label": "User",
    "options": "User",
-   "reqd": 1
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "description": "الموظف المرتبط بهذا الجهاز",
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "read_only": 1
   },
   {
    "description": "المعرف الفريد للجهاز (Device ID)",
@@ -61,6 +73,13 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Enabled"
+  },
+  {
+   "default": "1",
+   "description": "حالة أذونات الإشعارات في نظام الهاتف",
+   "fieldname": "os_notifications_enabled",
+   "fieldtype": "Check",
+   "label": "OS Notifications Enabled"
   },
   {
    "fieldname": "column_break_dev",
@@ -200,6 +219,15 @@
    "fieldtype": "Datetime",
    "hidden": 1,
    "label": "Revoked At",
+   "read_only": 1
+  },
+  {
+   "description": "تفضيلات الإشعارات المخزنة لهذا الجهاز بصيغة JSON",
+   "fieldname": "notification_prefs_json",
+   "fieldtype": "Code",
+   "hidden": 1,
+   "label": "Notification Prefs (JSON)",
+   "options": "JSON",
    "read_only": 1
   }
  ],

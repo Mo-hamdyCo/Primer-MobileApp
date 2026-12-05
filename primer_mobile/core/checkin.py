@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, get_datetime, getdate, now_datetime, nowdate
 
-from primer_mobile.core.access import get_checkin_policy, get_employee, profile_features, resolve_profile
+from primer_mobile.core.access import get_checkin_policy, get_employee, normalize_checkin_mode, profile_features, resolve_profile
 
 ALLOWED_CLOCK_SKEW_MINUTES = 10
 
@@ -198,7 +198,7 @@ def _feature_available(profile: dict, key: str) -> bool:
 
 
 def _validate_location(policy: dict, employee: dict, latitude: float, longitude: float):
-	mode = policy.get("checkin_mode") or "GEOFENCE"
+	mode = normalize_checkin_mode(policy.get("checkin_mode"))
 	allowed_ids = set(policy.get("locations") or [])
 
 	if mode == "ANYWHERE_WITH_REASON":
@@ -310,28 +310,49 @@ def _attempt(
 	photo_file: str | None = None,
 	idempotency_key: str | None = None,
 ) -> None:
+	req_id = frappe.generate_hash(length=16)
 	try:
-		frappe.get_doc(
-			{
-				"doctype": "Mobile Checkin Attempt",
-				"user": user,
-				"employee": employee,
-				"device": device,
-				"attempted_at": now_datetime(),
-				"result": result,
-				"reason_code": reason_code,
-				"log_type": log_type,
-				"is_mock": cint(is_mock),
-				"latitude": latitude,
-				"longitude": longitude,
-				"accuracy_meters": accuracy,
-				"matched_location": location,
-				"distance_meters": distance,
-				"photo_file": photo_file,
-				"idempotency_key": idempotency_key,
-				"request_id": frappe.generate_hash(length=16),
-			}
-		).insert(ignore_permissions=True)
+		if frappe.db.table_exists("Mobile Log"):
+			frappe.get_doc(
+				{
+					"doctype": "Mobile Log",
+					"log_type": "Check-in",
+					"status": result,
+					"code": reason_code or result,
+					"user": user,
+					"employee": employee,
+					"device": device,
+					"latitude": latitude,
+					"longitude": longitude,
+					"accuracy_meters": accuracy,
+					"matched_location": location,
+					"distance_meters": distance,
+					"request_id": req_id,
+					"idempotency_key": idempotency_key,
+				}
+			).insert(ignore_permissions=True)
+		if frappe.db.table_exists("Mobile Checkin Attempt"):
+			frappe.get_doc(
+				{
+					"doctype": "Mobile Checkin Attempt",
+					"user": user,
+					"employee": employee,
+					"device": device,
+					"attempted_at": now_datetime(),
+					"result": result,
+					"reason_code": reason_code,
+					"log_type": log_type,
+					"is_mock": cint(is_mock),
+					"latitude": latitude,
+					"longitude": longitude,
+					"accuracy_meters": accuracy,
+					"matched_location": location,
+					"distance_meters": distance,
+					"photo_file": photo_file,
+					"idempotency_key": idempotency_key,
+					"request_id": req_id,
+				}
+			).insert(ignore_permissions=True)
 		frappe.db.commit()
 	except Exception:
 		frappe.log_error(title="Failed to log Mobile Checkin Attempt")

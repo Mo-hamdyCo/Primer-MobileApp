@@ -11,7 +11,7 @@ from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 
 
 MOBILE_PREFIX = "/api/method/primer_mobile.api.v1."
-REFRESH_GRACE_SECONDS = 120
+REFRESH_GRACE_SECONDS = 300
 
 
 def _digest(token: str) -> str:
@@ -155,8 +155,13 @@ def issue_session(
 	ttl_min = cint(settings.access_token_ttl_minutes) or 60
 	access_expires = add_to_date(now, minutes=ttl_min)
 
+	session_policy = getattr(settings, "session_policy", None) or "Until revoked"
 	ttl_days = cint(settings.refresh_token_ttl_days)
-	refresh_expires = add_to_date(now, days=ttl_days) if ttl_days > 0 else None
+	refresh_expires = (
+		add_to_date(now, days=ttl_days)
+		if (session_policy == "Expire after N days" and ttl_days > 0) or (session_policy != "Until revoked" and ttl_days > 0)
+		else None
+	)
 
 	# Enforce unique (user, device_id)
 	device = frappe.db.get_value(
@@ -169,30 +174,35 @@ def issue_session(
 		frappe.local.response.http_status_code = 403
 		frappe.throw(_("This device has been revoked or blocked."), exc=frappe.PermissionError, title="DEVICE_BLOCKED")
 
-	# Enforce max active devices per user by revoking oldest active devices
-	max_devices = cint(settings.max_active_devices_per_user or 2)
-	other_active = frappe.get_all(
-		"Mobile Device",
-		filters={"user": user, "enabled": 1, "status": "ACTIVE", "device_id": ["!=", device_id]},
-		fields=["name"],
-		order_by="last_seen_at asc, creation asc",
-	)
-	while len(other_active) >= max_devices:
-		oldest = other_active.pop(0)
-		frappe.db.set_value(
+	# Enforce max active devices per user (0 = unlimited)
+	max_devices = cint(getattr(settings, "max_active_devices_per_user", 2))
+	if max_devices > 0:
+		other_active = frappe.get_all(
 			"Mobile Device",
-			oldest.name,
-			{
-				"status": "REVOKED",
-				"status_reason": "DEVICE_LIMIT",
-				"revoked_at": now,
-				"access_token_hash": "",
-				"refresh_token_hash": "",
-				"previous_refresh_token_hash": "",
-				"previous_refresh_valid_until": None,
-			},
-			update_modified=False,
+			filters={"user": user, "enabled": 1, "status": "ACTIVE", "device_id": ["!=", device_id]},
+			fields=["name"],
+			order_by="last_seen_at asc, creation asc",
 		)
+		limit_policy = getattr(settings, "device_limit_policy", "Revoke oldest") or "Revoke oldest"
+		if limit_policy == "Block new" and len(other_active) >= max_devices:
+			frappe.local.response.http_status_code = 403
+			frappe.throw(_("Maximum active devices reached for this account."), exc=frappe.PermissionError, title="DEVICE_LIMIT")
+		while len(other_active) >= max_devices:
+			oldest = other_active.pop(0)
+			frappe.db.set_value(
+				"Mobile Device",
+				oldest.name,
+				{
+					"status": "REVOKED",
+					"status_reason": "DEVICE_LIMIT",
+					"revoked_at": now,
+					"access_token_hash": "",
+					"refresh_token_hash": "",
+					"previous_refresh_token_hash": "",
+					"previous_refresh_valid_until": None,
+				},
+				update_modified=False,
+			)
 
 	token_fields = {
 		"platform": platform,

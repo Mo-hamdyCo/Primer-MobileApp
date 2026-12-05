@@ -1,7 +1,10 @@
 {
   "actions": [],
   "autoname": "field:kpi_key",
+  "description": "DEPRECATED (Read-Only): Replaced by Mobile Doc Config (Number Card).",
   "doctype": "DocType",
+  "in_create": 1,
+  "read_only": 1,
   "module": "Primer Mobile App",
   "name": "Mobile KPI",
   "field_order": [

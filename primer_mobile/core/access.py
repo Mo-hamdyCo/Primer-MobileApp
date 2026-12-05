@@ -73,6 +73,24 @@ def resolve_profile(user: str) -> dict | None:
 			weight = MATCH_WEIGHT.get(row.applies_to, -1)
 			candidates.append((-weight, profile_priority.get(row.parent, 10), row.parent))
 
+	# Also evaluate Settings Access Rules tab if no profile assignment matched (or with higher specificity)
+	try:
+		settings = frappe.get_single("Primers Mobile Settings")
+		for rule in getattr(settings, "profile_rules", None) or []:
+			if not cint(rule.get("enabled", 1)) or not rule.get("profile"):
+				continue
+			if rule.get("profile") not in profile_priority:
+				continue
+			pseudo_row = {"applies_to": rule.get("match_type"), "target": rule.get("match_value")}
+			if _matches_assignment(pseudo_row, user, employee):
+				weight = MATCH_WEIGHT.get(rule.get("match_type"), -1)
+				candidates.append((-weight, cint(rule.get("priority", 10)), rule.get("profile")))
+		if not candidates and getattr(settings, "default_profile", None):
+			if settings.default_profile in profile_priority:
+				candidates.append((0, 9999, settings.default_profile))
+	except Exception:
+		pass
+
 	if not candidates:
 		return None
 
@@ -102,6 +120,19 @@ def _matches_assignment(row: dict, user: str, employee: dict | None) -> bool:
 	return False
 
 
+_CHECKBOX_FEATURE_MAP = {
+	"feat_checkin": "checkin",
+	"feat_attendance": "attendance",
+	"feat_leave": "leave",
+	"feat_holidays": "holidays",
+	"feat_payslip": "payslip",
+	"feat_approvals": "approvals",
+	"feat_missions": "missions",
+	"feat_mission_expenses": "mission_expenses",
+	"feat_mission_manage": "mission_manage",
+}
+
+
 def profile_features(profile: dict) -> list[dict]:
 	"""Return the list of features enabled for this profile (including always_allowed core features)."""
 	prof_name = profile.get("name")
@@ -120,6 +151,10 @@ def profile_features(profile: dict) -> list[dict]:
 			for row in (allowed_rows or [])
 		}
 		allowed_keys.discard(None)
+
+	for cb_field, f_key in _CHECKBOX_FEATURE_MAP.items():
+		if cint(profile.get(cb_field)):
+			allowed_keys.add(f_key)
 
 	features = frappe.get_all(
 		"Mobile Feature",
@@ -147,12 +182,25 @@ def profile_features(profile: dict) -> list[dict]:
 	]
 
 
+def normalize_checkin_mode(mode: str | None) -> str:
+	"""Map legacy & Phase 2/5 mode names consistently while keeping canonical names."""
+	raw = (mode or "GEOFENCE_STRICT").strip().upper()
+	if raw in ("GEOFENCE", "GEOFENCE_STRICT"):
+		return "GEOFENCE"
+	if raw in ("FIELD", "ANYWHERE_WITH_GPS", "ANY_WITH_LOCATION"):
+		return "ANYWHERE_WITH_GPS"
+	if raw in ("ANYWHERE_WITH_REASON", "ANY_WITH_REASON"):
+		return "ANYWHERE_WITH_REASON"
+	return "GEOFENCE"
+
+
 def get_checkin_policy(profile: dict | None) -> dict | None:
 	"""Build the check-in policy dictionary from Mobile Access Profile's Attendance section."""
 	if not profile:
 		return None
 
-	mode = profile.get("checkin_mode") or "GEOFENCE"
+	raw_mode = profile.get("checkin_mode") or "GEOFENCE_STRICT"
+	mode = normalize_checkin_mode(raw_mode)
 	req_reason = bool(cint(profile.get("require_reason")) or mode == "ANYWHERE_WITH_REASON")
 	req_selfie = bool(cint(profile.get("require_selfie")))
 	max_acc = cint(profile.get("max_gps_accuracy_meters") or 50)

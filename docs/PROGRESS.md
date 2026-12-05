@@ -6,3 +6,4 @@
 
 ## Log
 - **Phase 1:** Tagged `pre-update-v3` on both repos; added `docs/API_CONTRACT.md`, `test_regression_v3.py`, and standalone `test_unit_regression.py`. Decision: keep `test_unit_*.py` runnable without bench alongside `FrappeTestCase` suites. Next: Phase 2 DocType simplification.
+- **Phase 2:** Organized `Primers Mobile Settings` into 7 HTML-helped tabs, added `Mobile Access Profile` feature checkboxes + category/doc_config selectors, added `Mobile Log` + child tables, bumped refresh grace to 300s, deprecated legacy log DocTypes read-only, added idempotent `v1_2_simplify_v3` + `docs/ADMIN_GUIDE.md`. Next: Phase 3 scale & caching.

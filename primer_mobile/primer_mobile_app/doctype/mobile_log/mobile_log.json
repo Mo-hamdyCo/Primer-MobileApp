@@ -1,0 +1,203 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "log_type",
+  "status",
+  "code",
+  "column_break_ml1",
+  "user",
+  "employee",
+  "device",
+  "section_msg",
+  "message",
+  "details_json",
+  "section_geo",
+  "latitude",
+  "longitude",
+  "accuracy_meters",
+  "column_break_ml2",
+  "matched_location",
+  "distance_meters",
+  "request_id",
+  "idempotency_key"
+ ],
+ "fields": [
+  {
+   "description": "تصنيف السجل (Push / Check-in / Auth / Config)",
+   "fieldname": "log_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Log Type",
+   "options": "Push\nCheck-in\nAuth\nConfig",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "description": "نتيجة العملية (SUCCESS / FAILED / SKIPPED / ACCEPTED / REJECTED)",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "SUCCESS\nFAILED\nSKIPPED\nACCEPTED\nREJECTED",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "description": "رمز السبب أو النتيجة المختصر",
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Code",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_ml1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "المستخدم المرتبط بالعملية",
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "User",
+   "options": "User",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "description": "الموظف المرتبط بالعملية إن وُجد",
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "read_only": 1
+  },
+  {
+   "description": "جهاز الهاتف المسجل",
+   "fieldname": "device",
+   "fieldtype": "Link",
+   "label": "Device",
+   "options": "Mobile Device",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_msg",
+   "fieldtype": "Section Break",
+   "label": "Details"
+  },
+  {
+   "description": "وصف مختصر وآمن للحدث بدون بيانات حساسة",
+   "fieldname": "message",
+   "fieldtype": "Small Text",
+   "label": "Message",
+   "read_only": 1
+  },
+  {
+   "description": "تفاصيل إضافية بصيغة JSON (دون توكنات أو كلمات سر)",
+   "fieldname": "details_json",
+   "fieldtype": "Code",
+   "label": "Details (JSON)",
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_geo",
+   "fieldtype": "Section Break",
+   "label": "Check-in & Traceability"
+  },
+  {
+   "description": "خط العرض المرسل من الجهاز",
+   "fieldname": "latitude",
+   "fieldtype": "Float",
+   "label": "Latitude",
+   "precision": "7",
+   "read_only": 1
+  },
+  {
+   "description": "خط الطول المرسل من الجهاز",
+   "fieldname": "longitude",
+   "fieldtype": "Float",
+   "label": "Longitude",
+   "precision": "7",
+   "read_only": 1
+  },
+  {
+   "description": "دقة الـ GPS بالمتر",
+   "fieldname": "accuracy_meters",
+   "fieldtype": "Float",
+   "label": "Accuracy (m)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_ml2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "الموقع المطابق إن وُجد",
+   "fieldname": "matched_location",
+   "fieldtype": "Link",
+   "label": "Matched Location",
+   "options": "Mobile Location",
+   "read_only": 1
+  },
+  {
+   "description": "المسافة بالمتر عن أقرب موقع مسموح",
+   "fieldname": "distance_meters",
+   "fieldtype": "Float",
+   "label": "Distance (m)",
+   "read_only": 1
+  },
+  {
+   "description": "معرف مرجعي قصير لتتبع الخطأ",
+   "fieldname": "request_id",
+   "fieldtype": "Data",
+   "label": "Request ID",
+   "read_only": 1
+  },
+  {
+   "description": "مفتاح منع التكرار للطلب",
+   "fieldname": "idempotency_key",
+   "fieldtype": "Data",
+   "label": "Idempotency Key",
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-05 20:55:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Log",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Mobile Admin"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager"
+  }
+ ],
+ "read_only": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

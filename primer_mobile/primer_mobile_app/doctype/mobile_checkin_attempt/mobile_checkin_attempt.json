@@ -1,6 +1,9 @@
 {
  "actions": [],
+ "description": "DEPRECATED (Read-Only): Replaced by Mobile Log.",
  "doctype": "DocType",
+ "in_create": 1,
+ "read_only": 1,
  "engine": "InnoDB",
  "field_order": [
   "user",

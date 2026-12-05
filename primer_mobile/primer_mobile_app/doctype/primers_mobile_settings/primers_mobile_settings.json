@@ -3,7 +3,8 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "section_general",
+  "tab_general",
+  "help_general",
   "enabled",
   "maintenance_mode",
   "column_break_gen",
@@ -12,43 +13,91 @@
   "section_version",
   "min_version_code",
   "latest_version_code",
-  "column_break_ver",
   "latest_version_name",
+  "column_break_ver",
   "force_update",
+  "update_url",
   "api_version",
   "config_version",
-  "section_security",
-  "access_token_ttl_minutes",
+  "tab_connection",
+  "help_connection",
+  "server_url_display",
+  "deep_link_display",
+  "session_policy",
   "refresh_token_ttl_days",
+  "access_token_ttl_minutes",
   "column_break_sec",
   "max_active_devices_per_user",
+  "device_limit_policy",
+  "login_rate_limit_per_minute",
+  "default_lock_timeout_min",
+  "max_lock_timeout_min",
   "session_epoch",
-  "section_push",
+  "tab_access_rules",
+  "help_access_rules",
+  "default_profile",
+  "profile_rules",
+  "tab_checkin_defaults",
+  "help_checkin_defaults",
+  "default_radius_m",
+  "max_accuracy_m",
+  "block_mock_default",
+  "column_break_chkdef",
+  "min_interval_seconds",
+  "max_client_skew_seconds",
+  "require_selfie_default",
+  "tab_notifications",
+  "help_notifications",
+  "push_enabled",
+  "fcm_transport",
   "firebase_project_id",
   "firebase_app_id",
   "firebase_sender_id",
   "column_break_push",
   "firebase_api_key",
   "firebase_service_account",
-  "fcm_transport",
-  "section_branding",
-  "app_display_name",
-  "accent_color",
-  "company_name",
+  "relay_url",
+  "relay_api_key",
+  "section_notif_opts",
+  "allow_quiet_hours_default",
+  "reminders_enabled",
+  "log_retention_days",
+  "column_break_no2",
+  "log_successful_pushes",
+  "push_concurrency",
+  "categories",
+  "tab_maps_branding",
+  "help_maps_branding",
+  "map_tile_url",
+  "map_attribution",
+  "map_min_zoom",
+  "map_max_zoom",
   "column_break_brand",
+  "company_name",
+  "app_display_name",
+  "brand_logo",
+  "accent_color",
   "support_email",
   "support_phone",
-  "section_retention",
-  "log_retention_days",
+  "tab_payroll_leave",
+  "help_payroll_leave",
+  "payslip_print_format",
+  "payslip_require_submitted",
   "column_break_ret",
   "default_salary_visibility",
-  "payslip_pdf_enabled"
+  "payslip_pdf_enabled",
+  "allow_leave_cancel_default"
  ],
  "fields": [
   {
-   "fieldname": "section_general",
-   "fieldtype": "Section Break",
+   "fieldname": "tab_general",
+   "fieldtype": "Tab Break",
    "label": "General"
+  },
+  {
+   "fieldname": "help_general",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>التحكم العام والتحديثات | General & Updates</b><br>يتحكم هذا التبويب في تفعيل التطبيق، وضع الصيانة، وأرقام الإصدارات الإلزامية. أي تعديل يرفع <code>config_version</code> تلقائياً.<br><i>Controls app kill-switch, maintenance banner, and version gates. Changes bump config_version.</i></div>"
   },
   {
    "default": "1",
@@ -69,54 +118,59 @@
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval:doc.maintenance_mode",
-   "description": "الرسالة العربية الظاهرة للموظف عند تفعيل وضع الصيانة",
+   "description": "رسالة الصيانة الظاهرة لمستخدمي الواجهة العربية",
    "fieldname": "maintenance_message_ar",
    "fieldtype": "Small Text",
-   "label": "Maintenance Message (Arabic)"
+   "label": "Maintenance Message (AR)"
   },
   {
-   "depends_on": "eval:doc.maintenance_mode",
-   "description": "الرسالة الإنجليزية الظاهرة للموظف عند تفعيل وضع الصيانة",
+   "description": "رسالة الصيانة الظاهرة لمستخدمي الواجهة الإنجليزية",
    "fieldname": "maintenance_message_en",
    "fieldtype": "Small Text",
-   "label": "Maintenance Message (English)"
+   "label": "Maintenance Message (EN)"
   },
   {
-   "collapsible": 1,
    "fieldname": "section_version",
    "fieldtype": "Section Break",
-   "label": "App Version"
+   "label": "Version Policy"
   },
   {
    "default": "1",
-   "description": "أقل رقم إصدار مسموح به لتشغيل التطبيق",
+   "description": "أدنى رقم بناء مسموح له بالدخول (تغييره قد يمنع النسخ القديمة)",
    "fieldname": "min_version_code",
    "fieldtype": "Int",
    "label": "Minimum Version Code"
   },
   {
-   "description": "أحدث رقم إصدار متاح في المتجر",
+   "default": "1",
+   "description": "أحدث رقم بناء متاح للتنبيه بالتحديث",
    "fieldname": "latest_version_code",
    "fieldtype": "Int",
    "label": "Latest Version Code"
+  },
+  {
+   "default": "1.0.0",
+   "description": "الاسم المقروء لأحدث إصدار من التطبيق",
+   "fieldname": "latest_version_name",
+   "fieldtype": "Data",
+   "label": "Latest Version Name"
   },
   {
    "fieldname": "column_break_ver",
    "fieldtype": "Column Break"
   },
   {
-   "description": "اسم أحدث إصدار متاح للعرض (مثل 1.0.5)",
-   "fieldname": "latest_version_name",
-   "fieldtype": "Data",
-   "label": "Latest Version Name"
-  },
-  {
    "default": "0",
-   "description": "إجبار المستخدمين على التحديث إذا كان إصدارهم أقدم",
+   "description": "إلزام المستخدم بتحديث التطبيق قبل المتابعة",
    "fieldname": "force_update",
    "fieldtype": "Check",
    "label": "Force Update"
+  },
+  {
+   "description": "رابط متجر التطبيقات أو تحميل التحديث المباشر",
+   "fieldname": "update_url",
+   "fieldtype": "Data",
+   "label": "Update URL"
   },
   {
    "default": "1",
@@ -128,31 +182,58 @@
   },
   {
    "default": "1",
-   "description": "يزيد تلقائياً عند تغيير أي إعداد لتحديث التطبيق",
+   "description": "رقم نسخة الإعدادات لتحديث كاش الهاتف تلقائياً (للقراءة فقط)",
    "fieldname": "config_version",
    "fieldtype": "Int",
-   "hidden": 1,
-   "label": "Configuration Version",
+   "label": "Config Version",
    "read_only": 1
   },
   {
-   "fieldname": "section_security",
-   "fieldtype": "Section Break",
-   "label": "Sessions & Security"
+   "fieldname": "tab_connection",
+   "fieldtype": "Tab Break",
+   "label": "Connection & Security"
   },
   {
-   "default": "60",
-   "description": "مدة صلاحية رمز الدخول المؤقت بالدقائق (يُجدد تلقائياً)",
-   "fieldname": "access_token_ttl_minutes",
-   "fieldtype": "Int",
-   "label": "Access Token TTL (Minutes)"
+   "fieldname": "help_connection",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>الربط والأمان | Connection & Security</b><br>يوفر رابط الربط السريع والـ Deep Link، ويتحكم في بقاء الجلسة الدائمة، حدود الأجهزة، وقفل التطبيق.<br><i>Shows linking URL / deep link and controls session lifetime, device limits, and rate limits.</i></div>"
+  },
+  {
+   "description": "رابط الخادم المستخدم لربط تطبيق الهاتف",
+   "fieldname": "server_url_display",
+   "fieldtype": "Data",
+   "label": "Server URL",
+   "read_only": 1
+  },
+  {
+   "description": "الرابط العميق التلقائي للربط من المتصفح أو QR",
+   "fieldname": "deep_link_display",
+   "fieldtype": "Data",
+   "label": "Connect Deep Link",
+   "read_only": 1
+  },
+  {
+   "default": "Until revoked",
+   "description": "سياسة بقاء الجلسة على الهاتف: دائمة حتى الإلغاء أو تنتهي بعد أيام",
+   "fieldname": "session_policy",
+   "fieldtype": "Select",
+   "label": "Session Policy",
+   "options": "Until revoked\nExpire after N days"
   },
   {
    "default": "0",
-   "description": "مدة انتهاء الجلسة بالأيام (0 = تبقى نشطة ولا تنتهي تلقائياً)",
+   "depends_on": "eval:doc.session_policy == 'Expire after N days'",
+   "description": "صلاحية رمز التجديد بالأيام (0 = تبقى الجلسة مفتوحة حتى الإلغاء)",
    "fieldname": "refresh_token_ttl_days",
    "fieldtype": "Int",
-   "label": "Refresh Token TTL (Days, 0 = Never)"
+   "label": "Session Days (Refresh TTL)"
+  },
+  {
+   "default": "60",
+   "description": "مدة صلاحية رمز الوصول القصير بالدقائق قبل التجديد الصامت",
+   "fieldname": "access_token_ttl_minutes",
+   "fieldtype": "Int",
+   "label": "Access Token TTL (Minutes)"
   },
   {
    "fieldname": "column_break_sec",
@@ -160,24 +241,152 @@
   },
   {
    "default": "2",
-   "description": "الحد الأقصى للأجهزة النشطة لكل موظف (يلغى الأقدم تلقائياً)",
+   "description": "أقصى عدد هواتف نشطة لكل موظف (0 = غير محدود)",
    "fieldname": "max_active_devices_per_user",
    "fieldtype": "Int",
-   "label": "Maximum Active Devices Per User"
+   "label": "Max Devices Per User"
+  },
+  {
+   "default": "Revoke oldest",
+   "description": "الإجراء عند تجاوز عدد الأجهزة المسموح",
+   "fieldname": "device_limit_policy",
+   "fieldtype": "Select",
+   "label": "Device Limit Policy",
+   "options": "Revoke oldest\nBlock new"
+  },
+  {
+   "default": "20",
+   "description": "أقصى محاولات دخول في الدقيقة لكل مستخدم/IP",
+   "fieldname": "login_rate_limit_per_minute",
+   "fieldtype": "Int",
+   "label": "Login Rate Limit (/min)"
+  },
+  {
+   "default": "5",
+   "description": "مهلة القفل التلقائي الافتراضية بالدقائق (0 = معطل)",
+   "fieldname": "default_lock_timeout_min",
+   "fieldtype": "Int",
+   "label": "Default Lock Timeout (Min)"
+  },
+  {
+   "default": "30",
+   "description": "أقصى مهلة قفل مسموح بها للمستخدم بالدقائق",
+   "fieldname": "max_lock_timeout_min",
+   "fieldtype": "Int",
+   "label": "Max Lock Timeout (Min)"
   },
   {
    "default": "1",
-   "description": "رقم دورة الجلسات العام؛ زيادته تجبر الجميع على إعادة الدخول",
+   "description": "رقم حقبة الجلسة العام (زيادته تسجل خروج جميع الهواتف)",
    "fieldname": "session_epoch",
    "fieldtype": "Int",
    "label": "Session Epoch",
    "read_only": 1
   },
   {
-   "collapsible": 1,
-   "fieldname": "section_push",
-   "fieldtype": "Section Break",
-   "label": "Push Notifications (Firebase)"
+   "fieldname": "tab_access_rules",
+   "fieldtype": "Tab Break",
+   "label": "Access Rules"
+  },
+  {
+   "fieldname": "help_access_rules",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>قواعد منح الصلاحيات | Access Rules</b><br>تُقيَّم القواعد بالترتيب لتحديد ملف الصلاحيات لكل مستخدم، مع الملف الافتراضي كاحتياطي.<br><i>Rules resolve the Mobile Access Profile for each employee before falling back to Default Profile.</i></div>"
+  },
+  {
+   "description": "الملف الاحتياطي إذا لم تطابق أي قاعدة محددة",
+   "fieldname": "default_profile",
+   "fieldtype": "Link",
+   "label": "Default Profile",
+   "options": "Mobile Access Profile"
+  },
+  {
+   "description": "قواعد إسناد الملفات حسب الموظف أو الفرع أو القسم أو للجميع",
+   "fieldname": "profile_rules",
+   "fieldtype": "Table",
+   "label": "Profile Rules",
+   "options": "Mobile Settings Profile Rule"
+  },
+  {
+   "fieldname": "tab_checkin_defaults",
+   "fieldtype": "Tab Break",
+   "label": "Check-in Defaults"
+  },
+  {
+   "fieldname": "help_checkin_defaults",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>افتراضيات الحضور | Check-in Defaults</b><br>القيم الافتراضية لنصف القطر والدقة ومنع المواقع الوهمية عند عدم تخصيصها داخل ملف الصلاحيات أو الموقع.<br><i>Default geofence radius, GPS accuracy threshold, mock protection, and cooldown rules.</i></div>"
+  },
+  {
+   "default": "500",
+   "description": "نصف القطر الافتراضي للنطاق الجغرافي بالمتر (500 افتراضياً)",
+   "fieldname": "default_radius_m",
+   "fieldtype": "Int",
+   "label": "Default Radius (m)"
+  },
+  {
+   "default": "50",
+   "description": "أقصى دقة GPS مقبولة افتراضياً بالمتر",
+   "fieldname": "max_accuracy_m",
+   "fieldtype": "Int",
+   "label": "Max Accuracy (m)"
+  },
+  {
+   "default": "1",
+   "description": "منع المواقع الوهمية (Mock GPS) افتراضياً",
+   "fieldname": "block_mock_default",
+   "fieldtype": "Check",
+   "label": "Block Mock Location"
+  },
+  {
+   "fieldname": "column_break_chkdef",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "60",
+   "description": "الحد الأدنى بالثواني بين عمليتي تسجيل لنفس الموظف",
+   "fieldname": "min_interval_seconds",
+   "fieldtype": "Int",
+   "label": "Min Interval (Seconds)"
+  },
+  {
+   "default": "600",
+   "description": "أقصى فرق مسموح به لتوقيت الهاتف عن الخادم بالثواني",
+   "fieldname": "max_client_skew_seconds",
+   "fieldtype": "Int",
+   "label": "Max Client Clock Skew (s)"
+  },
+  {
+   "default": "0",
+   "description": "إلزام التقاط صورة سيلفي افتراضياً",
+   "fieldname": "require_selfie_default",
+   "fieldtype": "Check",
+   "label": "Require Selfie (Default)"
+  },
+  {
+   "fieldname": "tab_notifications",
+   "fieldtype": "Tab Break",
+   "label": "Notifications"
+  },
+  {
+   "fieldname": "help_notifications",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>الإشعارات وFirebase | Notifications & Push</b><br>إعدادات التوصيل عبر FCM، التوازي، الاحتفاظ بالسجلات، وفئات الإشعارات المتاحة للتطبيق.<br><i>Configures Firebase FCM/Relay delivery, concurrency, log retention, and notification categories.</i></div>"
+  },
+  {
+   "default": "1",
+   "description": "تشغيل أو إيقاف إرسال الإشعارات الفورية Push",
+   "fieldname": "push_enabled",
+   "fieldtype": "Check",
+   "label": "Push Enabled"
+  },
+  {
+   "default": "DIRECT",
+   "description": "طريقة توصيل الإشعارات (FCM مباشر أو عبر Relay)",
+   "fieldname": "fcm_transport",
+   "fieldtype": "Select",
+   "label": "Push Mode",
+   "options": "DIRECT\nRELAY"
   },
   {
    "description": "معرف مشروع Firebase لإرسال الإشعارات الفورية",
@@ -214,33 +423,111 @@
    "label": "Firebase Service Account JSON"
   },
   {
-   "default": "DIRECT",
-   "description": "طريقة توصيل إشعارات Firebase (مباشر افتراضياً)",
-   "fieldname": "fcm_transport",
-   "fieldtype": "Select",
-   "hidden": 1,
-   "label": "FCM Transport",
-   "options": "DIRECT\nRELAY"
-  },
-  {
-   "collapsible": 1,
-   "fieldname": "section_branding",
-   "fieldtype": "Section Break",
-   "label": "Branding & Support"
-  },
-  {
-   "default": "Primers Mobile",
-   "description": "الاسم الظاهر للتطبيق داخل شاشات الهاتف",
-   "fieldname": "app_display_name",
+   "depends_on": "eval:doc.fcm_transport == 'RELAY'",
+   "description": "عنوان خدمة الـ Relay عند اختيار وضع RELAY",
+   "fieldname": "relay_url",
    "fieldtype": "Data",
-   "label": "App Display Name"
+   "label": "Relay URL"
   },
   {
-   "default": "#00BFFF",
-   "description": "اللون الأساسي المميز لواجهة التطبيق",
-   "fieldname": "accent_color",
-   "fieldtype": "Color",
-   "label": "Accent Color"
+   "depends_on": "eval:doc.fcm_transport == 'RELAY'",
+   "description": "مفتاح مصادقة خدمة الـ Relay (يُحفظ مشفراً)",
+   "fieldname": "relay_api_key",
+   "fieldtype": "Password",
+   "label": "Relay API Key"
+  },
+  {
+   "fieldname": "section_notif_opts",
+   "fieldtype": "Section Break",
+   "label": "Delivery & Categories"
+  },
+  {
+   "default": "1",
+   "description": "السماح بساعات الهدوء افتراضياً للمستخدمين",
+   "fieldname": "allow_quiet_hours_default",
+   "fieldtype": "Check",
+   "label": "Allow Quiet Hours"
+  },
+  {
+   "default": "1",
+   "description": "تشغيل تذكيرات الحضور المجدولة",
+   "fieldname": "reminders_enabled",
+   "fieldtype": "Check",
+   "label": "Attendance Reminders Enabled"
+  },
+  {
+   "default": "90",
+   "description": "عدد أيام الاحتفاظ بسجلات Mobile Log قبل الحذف التلقائي",
+   "fieldname": "log_retention_days",
+   "fieldtype": "Int",
+   "label": "Log Retention Days"
+  },
+  {
+   "fieldname": "column_break_no2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "تسجيل عمليات الإرسال الناجحة في Mobile Log (افتراضياً معطل لتقليل الحجم)",
+   "fieldname": "log_successful_pushes",
+   "fieldtype": "Check",
+   "label": "Log Successful Pushes"
+  },
+  {
+   "default": "10",
+   "description": "عدد خيوط الإرسال المتوازية لكل دفعة إشعارات",
+   "fieldname": "push_concurrency",
+   "fieldtype": "Int",
+   "label": "Push Concurrency"
+  },
+  {
+   "description": "فئات الإشعارات المفعّلة وتفضيلاتها الافتراضية",
+   "fieldname": "categories",
+   "fieldtype": "Table",
+   "label": "Notification Categories",
+   "options": "Mobile Settings Category"
+  },
+  {
+   "fieldname": "tab_maps_branding",
+   "fieldtype": "Tab Break",
+   "label": "Maps & Branding"
+  },
+  {
+   "fieldname": "help_maps_branding",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>الخرائط والهوية | Maps & Branding</b><br>يحدد خادم بلاطات الخريطة (OSM) واسم الشركة والشعار واللون المميز وبيانات الدعم.<br><i>Configures OpenStreetMap tiles, company branding, accent color, and support contacts.</i></div>"
+  },
+  {
+   "default": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+   "description": "رابط قالب بلاطات خريطة OpenStreetMap",
+   "fieldname": "map_tile_url",
+   "fieldtype": "Data",
+   "label": "Map Tile URL Template"
+  },
+  {
+   "default": "© OpenStreetMap contributors",
+   "description": "نص الحقوق المعروض أسفل الخريطة",
+   "fieldname": "map_attribution",
+   "fieldtype": "Data",
+   "label": "Map Attribution"
+  },
+  {
+   "default": "3",
+   "description": "أدنى مستوى تقريب مسموح على الخريطة",
+   "fieldname": "map_min_zoom",
+   "fieldtype": "Int",
+   "label": "Map Min Zoom"
+  },
+  {
+   "default": "19",
+   "description": "أقصى مستوى تقريب مسموح على الخريطة",
+   "fieldname": "map_max_zoom",
+   "fieldtype": "Int",
+   "label": "Map Max Zoom"
+  },
+  {
+   "fieldname": "column_break_brand",
+   "fieldtype": "Column Break"
   },
   {
    "description": "الشركة الافتراضية المرتبطة بالتطبيق",
@@ -250,8 +537,24 @@
    "options": "Company"
   },
   {
-   "fieldname": "column_break_brand",
-   "fieldtype": "Column Break"
+   "default": "Primers Mobile",
+   "description": "الاسم الظاهر للتطبيق داخل شاشات الهاتف",
+   "fieldname": "app_display_name",
+   "fieldtype": "Data",
+   "label": "App Display Name"
+  },
+  {
+   "description": "شعار الشركة الظاهر على شاشة الربط والدخول",
+   "fieldname": "brand_logo",
+   "fieldtype": "Attach Image",
+   "label": "Company Logo"
+  },
+  {
+   "default": "#22D3EE",
+   "description": "اللون الأساسي المميز لواجهة التطبيق",
+   "fieldname": "accent_color",
+   "fieldtype": "Color",
+   "label": "Accent Color"
   },
   {
    "description": "البريد الإلكتروني للدعم الفني الظاهر للموظفين",
@@ -267,42 +570,58 @@
    "label": "Support Phone"
   },
   {
-   "collapsible": 1,
-   "fieldname": "section_retention",
-   "fieldtype": "Section Break",
-   "label": "Data Retention & Defaults"
+   "fieldname": "tab_payroll_leave",
+   "fieldtype": "Tab Break",
+   "label": "Payroll & Leave"
   },
   {
-   "default": "90",
-   "description": "عدد أيام الاحتفاظ بمحاولات الحضور وسجلات الإشعارات قبل الحذف",
-   "fieldname": "log_retention_days",
-   "fieldtype": "Int",
-   "label": "Log Retention Days"
+   "fieldname": "help_payroll_leave",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>الرواتب والإجازات | Payroll & Leave</b><br>إعدادات نموذج طباعة قسيمة الراتب الافتراضي واشتراط الاعتماد وسياسة إلغاء الإجازة.<br><i>Configures Salary Slip print format, submitted-only rule, and leave cancellation default.</i></div>"
+  },
+  {
+   "description": "نموذج الطباعة المستخدم عند تحميل قسيمة الراتب PDF",
+   "fieldname": "payslip_print_format",
+   "fieldtype": "Link",
+   "label": "Payslip Print Format",
+   "options": "Print Format"
+  },
+  {
+   "default": "1",
+   "description": "عرض قسائم الرواتب المعتمدة فقط (docstatus=1)",
+   "fieldname": "payslip_require_submitted",
+   "fieldtype": "Check",
+   "label": "Require Submitted Payslips"
   },
   {
    "fieldname": "column_break_ret",
    "fieldtype": "Column Break"
   },
   {
-   "default": "0",
+   "default": "1",
    "description": "الإعداد الافتراضي لإظهار قيم الرواتب ما لم يحدد ملف الصلاحيات خلاف ذلك",
    "fieldname": "default_salary_visibility",
    "fieldtype": "Check",
-   "hidden": 1,
    "label": "Default Salary Visibility"
   },
   {
-   "default": "0",
+   "default": "1",
    "description": "السماح بتحميل قسيمة الراتب PDF افتراضياً",
    "fieldname": "payslip_pdf_enabled",
    "fieldtype": "Check",
-   "hidden": 1,
    "label": "Payslip PDF Enabled"
+  },
+  {
+   "default": "1",
+   "description": "السماح للموظف بإلغاء طلبات الإجازة افتراضياً",
+   "fieldname": "allow_leave_cancel_default",
+   "fieldtype": "Check",
+   "label": "Allow Leave Cancel (Default)"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-28 15:20:00.000000",
+ "modified": "2026-12-05 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Primers Mobile Settings",

@@ -1,7 +1,10 @@
 {
  "actions": [],
  "autoname": "field:doctype_target",
+ "description": "DEPRECATED (Read-Only): Replaced by Approvals tab on Mobile Doc Config.",
  "doctype": "DocType",
+ "in_create": 1,
+ "read_only": 1,
  "engine": "InnoDB",
  "field_order": [
   "doctype_target",

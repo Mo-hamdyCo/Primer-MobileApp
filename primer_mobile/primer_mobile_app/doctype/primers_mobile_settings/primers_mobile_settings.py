@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, get_url
 
 
 class PrimersMobileSettings(Document):
@@ -11,15 +11,75 @@ class PrimersMobileSettings(Document):
 			self.session_epoch = 1
 		if cint(self.access_token_ttl_minutes) <= 0:
 			self.access_token_ttl_minutes = 60
-		if cint(self.refresh_token_ttl_days) < 0:
+		if self.session_policy == "Until revoked":
 			self.refresh_token_ttl_days = 0
-		if cint(self.max_active_devices_per_user) <= 0:
-			self.max_active_devices_per_user = 2
+		elif cint(self.refresh_token_ttl_days) < 0:
+			self.refresh_token_ttl_days = 0
+		if cint(self.max_active_devices_per_user) < 0:
+			self.max_active_devices_per_user = 0
 		if cint(self.log_retention_days) <= 0:
 			self.log_retention_days = 90
+		if cint(self.default_radius_m) <= 0:
+			self.default_radius_m = 500
+		if cint(self.max_accuracy_m) <= 0:
+			self.max_accuracy_m = 50
+		if cint(self.push_concurrency) <= 0:
+			self.push_concurrency = 10
 		if not self.fcm_transport:
 			self.fcm_transport = "DIRECT"
+		if not self.map_tile_url:
+			self.map_tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+		if not self.map_attribution:
+			self.map_attribution = "© OpenStreetMap contributors"
+		try:
+			base = get_url().rstrip("/")
+			self.server_url_display = base
+			self.deep_link_display = f"primersmobile://connect?server={base}"
+		except Exception:
+			pass
 
 	def on_update(self) -> None:
-		# Keep config_version bumped cleanly via SQL so no recursion occurs
 		frappe.cache.delete_value("primers_mobile:config_version")
+		frappe.cache.delete_value("pm:settings")
+		_sync_categories_from_settings(self)
+
+
+def _sync_categories_from_settings(doc) -> None:
+	"""Keep Mobile Notification Category records synced with Settings categories table."""
+	if not frappe.db.table_exists("Mobile Notification Category"):
+		return
+	for row in getattr(doc, "categories", None) or []:
+		key = (row.get("category_key") or "").strip()
+		if not key:
+			continue
+		if frappe.db.exists("Mobile Notification Category", key):
+			frappe.db.set_value(
+				"Mobile Notification Category",
+				key,
+				{
+					"label_ar": row.get("label_ar") or key,
+					"label_en": row.get("label_en") or key,
+					"mandatory": cint(row.get("mandatory")),
+					"default_enabled": cint(row.get("default_enabled", 1)),
+					"user_configurable": cint(row.get("user_configurable", 1)),
+					"importance": row.get("importance") or "default",
+					"action_set": row.get("action_set") or "none",
+				},
+				update_modified=False,
+			)
+		else:
+			frappe.get_doc(
+				{
+					"doctype": "Mobile Notification Category",
+					"category_key": key,
+					"category_name": row.get("label_en") or key,
+					"label_ar": row.get("label_ar") or key,
+					"label_en": row.get("label_en") or key,
+					"enabled": 1,
+					"mandatory": cint(row.get("mandatory")),
+					"default_enabled": cint(row.get("default_enabled", 1)),
+					"user_configurable": cint(row.get("user_configurable", 1)),
+					"importance": row.get("importance") or "default",
+					"action_set": row.get("action_set") or "none",
+				}
+			).insert(ignore_permissions=True)

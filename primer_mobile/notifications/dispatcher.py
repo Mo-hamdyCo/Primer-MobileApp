@@ -256,6 +256,8 @@ def _attempt_send(log_name: str, fcm_token: str, payload: dict, *, high_priority
 			},
 			update_modified=False,
 		)
+		if cint(frappe.db.get_single_value("Primers Mobile Settings", "log_successful_pushes")):
+			_write_mobile_push_log(log_name, "SUCCESS", "SENT")
 		return "SENT"
 	except InvalidTokenError:
 		# Deactivate the stale token on the device
@@ -266,6 +268,7 @@ def _attempt_send(log_name: str, fcm_token: str, payload: dict, *, high_priority
 			{"status": "FAILED", "attempt_count": attempt_count, "error_code": "INVALID_TOKEN"},
 			update_modified=False,
 		)
+		_write_mobile_push_log(log_name, "FAILED", "INVALID_TOKEN")
 		return "FAILED"
 	except FCMError as exc:
 		next_retry = add_to_date(now_datetime(), minutes=_backoff_minutes(attempt_count)) if exc.retryable else None
@@ -280,6 +283,7 @@ def _attempt_send(log_name: str, fcm_token: str, payload: dict, *, high_priority
 			},
 			update_modified=False,
 		)
+		_write_mobile_push_log(log_name, "FAILED", exc.code[:100])
 		return "FAILED"
 	except Exception:
 		frappe.log_error(title=f"Unexpected FCM error for push log {log_name}")
@@ -289,6 +293,7 @@ def _attempt_send(log_name: str, fcm_token: str, payload: dict, *, high_priority
 			{"status": "FAILED", "attempt_count": attempt_count, "error_code": "UNEXPECTED"},
 			update_modified=False,
 		)
+		_write_mobile_push_log(log_name, "FAILED", "UNEXPECTED")
 		return "FAILED"
 
 
@@ -360,6 +365,28 @@ def _deactivate_fcm_token(token: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _write_mobile_push_log(push_log_name: str, status: str, code: str) -> None:
+	"""Mirror push outcomes into unified Mobile Log cleanly."""
+	try:
+		if not frappe.db.table_exists("Mobile Log"):
+			return
+		row = frappe.db.get_value("Mobile Push Log", push_log_name, ["user", "device", "category"], as_dict=True) or {}
+		frappe.get_doc(
+			{
+				"doctype": "Mobile Log",
+				"log_type": "Push",
+				"status": status,
+				"code": code,
+				"user": row.get("user"),
+				"device": row.get("device"),
+				"message": f"Push {row.get('category') or ''}: {code}",
+				"request_id": push_log_name,
+			}
+		).insert(ignore_permissions=True)
+	except Exception:
+		pass
+
+
 def _write_log(
 	notif,
 	device,
@@ -367,7 +394,7 @@ def _write_log(
 	error_code: str | None = None,
 	dedup_key: str | None = None,
 ) -> str:
-	"""Insert a Mobile Push Log record and return its name."""
+	"""Insert a Mobile Push Log record (and Mobile Log for skips/failures) and return its name."""
 	log = frappe.get_doc(
 		{
 			"doctype": "Mobile Push Log",
@@ -386,4 +413,20 @@ def _write_log(
 		}
 	)
 	log.insert(ignore_permissions=True)
+	if status == "SKIPPED" and frappe.db.table_exists("Mobile Log"):
+		try:
+			frappe.get_doc(
+				{
+					"doctype": "Mobile Log",
+					"log_type": "Push",
+					"status": "SKIPPED",
+					"code": (error_code or "SKIPPED")[:100],
+					"user": notif.user,
+					"device": device.name,
+					"message": f"Push {notif.category or ''}: {error_code or 'SKIPPED'}",
+					"request_id": log.name,
+				}
+			).insert(ignore_permissions=True)
+		except Exception:
+			pass
 	return log.name

@@ -69,7 +69,11 @@ def _install_frappe_stub():
 		sql=lambda *a, **kw: [],
 	)
 	frappe.get_all = lambda *a, **kw: []
-	frappe.get_doc = lambda *a, **kw: _Dict(insert=lambda **ikw: _Dict(name="CHK-001", time=datetime.now(), log_type="IN"))
+	frappe.get_doc = lambda *a, **kw: _Dict(insert=lambda **ikw: _Dict(name="CHK-001", time=datetime.now(), log_type="IN"), set=lambda *sa, **sk: None, save=lambda **skw: None, flags=_Dict())
+	frappe.get_single = lambda *a, **kw: frappe.get_doc()
+	frappe.get_cached_doc = lambda *a, **kw: frappe.get_doc()
+	frappe.reload_doc = lambda *a, **kw: None
+	frappe.get_meta = lambda *a, **kw: _Dict(has_field=lambda fn: True)
 
 	utils = types.ModuleType("frappe.utils")
 	utils.cint = lambda v, default=0: int(float(v)) if v not in (None, "") else default
@@ -248,3 +252,19 @@ class TestUnitRegressionV3(unittest.TestCase):
 			self.assertFalse(disp._in_quiet_hours("user@example.com", "DEV-1"))
 		finally:
 			frappe.db.get_value = orig_get_value
+
+	def test_phase2_migration_idempotent_and_checkbox_sync(self):
+		frappe = sys.modules["frappe"]
+		patch_mod = importlib.import_module("primer_mobile.patches.v1_2_simplify_v3")
+		access_mod = importlib.import_module("primer_mobile.core.access")
+		meta = frappe._dict(has_field=lambda fn: True)
+		frappe.get_meta = lambda dt: meta
+		# Double-run must not raise even with empty DB stubs
+		patch_mod.execute()
+		patch_mod.execute()
+
+		# Verify GEOFENCE_STRICT / FIELD normalization
+		self.assertEqual(access_mod.normalize_checkin_mode("GEOFENCE_STRICT"), "GEOFENCE")
+		self.assertEqual(access_mod.normalize_checkin_mode("FIELD"), "ANYWHERE_WITH_GPS")
+		self.assertEqual(access_mod.normalize_checkin_mode("ANY_WITH_LOCATION"), "ANYWHERE_WITH_GPS")
+		self.assertEqual(access_mod.normalize_checkin_mode("ANY_WITH_REASON"), "ANYWHERE_WITH_REASON")
