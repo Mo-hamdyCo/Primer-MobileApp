@@ -346,11 +346,15 @@ def checkin(
 			"log_type": res.get("log_type"),
 			"matched_location": {
 				"id": res.get("matched_location"),
-				"name": res.get("matched_location"),
+				"name": res.get("matched_location_name") or res.get("matched_location"),
 				"distance_m": res.get("distance_meters"),
+				"radius_m": res.get("radius_meters"),
 			}
 			if res.get("matched_location")
 			else None,
+			"distance_m": res.get("distance_meters"),
+			"radius_m": res.get("radius_meters"),
+			"maps_link": res.get("maps_link"),
 			"flags": [],
 		}
 	except frappe.TooManyRequestsError:

@@ -56,7 +56,7 @@ class MobileLocation(Document):
 
 		# If location is empty but coordinates are manually provided, build GeoJSON
 		if not self.location and self.latitude is not None and self.longitude is not None:
-			rad = cint(self.radius_meters) if self.radius_meters else 100
+			rad = cint(self.radius_meters) if self.radius_meters else 500
 			lat = round(flt(self.latitude), 7)
 			lon = round(flt(self.longitude), 7)
 			self.latitude = lat
@@ -107,7 +107,9 @@ class MobileLocation(Document):
 			)
 
 		if not self.radius_meters or cint(self.radius_meters) <= 0:
-			self.radius_meters = 100
+			self.radius_meters = 500
+		elif cint(self.radius_meters) < 50 or cint(self.radius_meters) > 5000:
+			frappe.throw(_("Radius (Meters) must be between 50 and 5000."))
 
 		if self.valid_from and self.valid_to and getdate(self.valid_from) > getdate(self.valid_to):
 			frappe.throw(_("Valid From cannot be after Valid To."))

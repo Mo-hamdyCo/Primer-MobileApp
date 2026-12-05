@@ -553,6 +553,21 @@ def setup_custom_fields() -> None:
 				"insert_after": "pm_mobile_location",
 				"read_only": 1,
 			},
+			{
+				"fieldname": "pm_geolocation",
+				"label": "Check-in Geolocation",
+				"fieldtype": "Geolocation",
+				"insert_after": "pm_distance_m",
+				"read_only": 1,
+			},
+			{
+				"fieldname": "pm_maps_link",
+				"label": "OpenStreetMap Link",
+				"fieldtype": "Data",
+				"options": "URL",
+				"insert_after": "pm_geolocation",
+				"read_only": 1,
+			},
 		],
 		"User": [
 			{

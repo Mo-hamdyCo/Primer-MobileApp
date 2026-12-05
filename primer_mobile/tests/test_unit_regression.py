@@ -450,3 +450,129 @@ class TestUnitRegressionV3(unittest.TestCase):
 			self.assertEqual(res["logo_url"], "/files/logo.png")
 		finally:
 			frappe.get_cached_doc = orig_get_cached
+
+	def test_phase5_location_applies_to_and_radius_bounds(self):
+		frappe = sys.modules["frappe"]
+		checkin_mod = importlib.import_module("primer_mobile.core.checkin")
+		loc_mod = importlib.import_module(
+			"primer_mobile.primer_mobile_app.doctype.mobile_location.mobile_location"
+		)
+		doc = loc_mod.MobileLocation()
+		doc.location = None
+		doc.latitude = 30.0444
+		doc.longitude = 31.2357
+		doc.radius_meters = 0
+		doc.enabled = 1
+		doc.valid_from = None
+		doc.valid_to = None
+		doc.validate()
+		self.assertEqual(doc.radius_meters, 500)
+
+		doc.radius_meters = 20
+		with self.assertRaises(frappe.ValidationError):
+			doc.validate()
+
+		orig_get_all = frappe.get_all
+		locs = [
+			frappe._dict(
+				name="LOC-BR",
+				location_name="Alex Branch",
+				latitude=30.0444,
+				longitude=31.2357,
+				radius_meters=500,
+				valid_from=None,
+				valid_to=None,
+				applies_to="Branch",
+				branch="Alex",
+				department=None,
+			),
+			frappe._dict(
+				name="LOC-EMP",
+				location_name="VIP Site",
+				latitude=30.0444,
+				longitude=31.2357,
+				radius_meters=500,
+				valid_from=None,
+				valid_to=None,
+				applies_to="Specific employees",
+				branch=None,
+				department=None,
+			),
+		]
+
+		def _fake_get_all(doctype, filters=None, pluck=None, **kw):
+			if doctype == "Mobile Location":
+				return locs
+			if doctype == "Mobile Location Employee":
+				return ["LOC-EMP"]
+			return []
+
+		frappe.get_all = _fake_get_all
+		try:
+			loc_id, dist, details = checkin_mod._validate_location(
+				{"checkin_mode": "GEOFENCE", "locations": []},
+				{"name": "EMP-01", "branch": "Cairo", "department": "Sales"},
+				30.0444,
+				31.2357,
+			)
+			self.assertEqual(loc_id, "LOC-EMP")
+			self.assertEqual(details["location_name"], "VIP Site")
+			self.assertEqual(details["radius_m"], 500.0)
+		finally:
+			frappe.get_all = orig_get_all
+
+	def test_phase5_checkin_returns_osm_maps_link(self):
+		frappe = sys.modules["frappe"]
+		checkin_mod = importlib.import_module("primer_mobile.core.checkin")
+		orig_get_value = frappe.db.get_value
+		orig_get_all = frappe.get_all
+		orig_get_list = frappe.get_list
+		orig_get_cached = frappe.get_cached_doc
+		orig_has_col = frappe.db.has_column
+
+		profile_data = {
+			"name": "Default",
+			"enabled": 1,
+			"priority": 1,
+			"checkin_mode": "ANYWHERE_WITH_REASON",
+			"require_reason": 0,
+			"require_selfie": 0,
+			"block_mock_location": 1,
+			"max_gps_accuracy_meters": 50,
+			"feat_checkin": 1,
+			"features": [frappe._dict(feature="hr_checkin")],
+			"locations": [],
+			"assignments": [frappe._dict(applies_to="Everyone")],
+		}
+		profile_doc = frappe._dict(**profile_data, as_dict=lambda: profile_data)
+		frappe.get_cached_doc = lambda dt, name=None: profile_doc
+		frappe.get_all = lambda dt, **kw: (
+			[frappe._dict(name="Default", priority=1)]
+			if dt == "Mobile Access Profile"
+			else (
+				[frappe._dict(parent="Default", applies_to="Everyone", target="", idx=1)]
+				if dt == "Mobile Profile Assignment"
+				else (
+					[frappe._dict(feature_key="hr_checkin", route_key="hr_checkin", release_state="AVAILABLE", always_allowed=1)]
+					if dt == "Mobile Feature"
+					else []
+				)
+			)
+		)
+		frappe.get_list = lambda dt, **kw: (
+			[{"name": "EMP-1", "employee_name": "Ali", "branch": "Cairo", "department": "Ops", "company": "Primers", "status": "Active"}]
+			if dt == "Employee"
+			else []
+		)
+		frappe.db.get_value = lambda dt, flt, fn=None, **kw: 1 if dt == "User" else ("MDEV-1" if dt == "Mobile Device" else None)
+		frappe.db.has_column = lambda dt, fn: True
+		try:
+			out = checkin_mod.checkin("emp@example.com", "DEV-1", 30.0444, 31.2357, reason="Customer visit")
+			self.assertTrue(out["accepted"], f"Expected accepted checkin, got: {out}")
+			self.assertIn("openstreetmap.org/?mlat=30.0444000&mlon=31.2357000", out["maps_link"])
+		finally:
+			frappe.db.get_value = orig_get_value
+			frappe.get_all = orig_get_all
+			frappe.get_list = orig_get_list
+			frappe.get_cached_doc = orig_get_cached
+			frappe.db.has_column = orig_has_col

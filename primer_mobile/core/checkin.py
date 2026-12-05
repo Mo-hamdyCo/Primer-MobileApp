@@ -161,6 +161,20 @@ def checkin(
 			"longitude": lon,
 		}
 
+		maps_link = f"https://www.openstreetmap.org/?mlat={lat:.7f}&mlon={lon:.7f}#map=17/{lat:.7f}/{lon:.7f}"
+		pm_geo = json.dumps(
+			{
+				"type": "FeatureCollection",
+				"features": [
+					{
+						"type": "Feature",
+						"properties": {},
+						"geometry": {"type": "Point", "coordinates": [lon, lat]},
+					}
+				],
+			}
+		)
+
 		if frappe.db.has_column("Employee Checkin", "pm_mobile_device"):
 			checkin_dict.update(
 				{
@@ -174,6 +188,10 @@ def checkin(
 					"pm_distance_m": distance,
 				}
 			)
+		if frappe.db.has_column("Employee Checkin", "pm_geolocation"):
+			checkin_dict["pm_geolocation"] = pm_geo
+		if frappe.db.has_column("Employee Checkin", "pm_maps_link"):
+			checkin_dict["pm_maps_link"] = maps_link
 
 		checkin_doc = frappe.get_doc(checkin_dict)
 		checkin_doc.insert(ignore_permissions=True)
@@ -199,7 +217,10 @@ def checkin(
 		"time": checkin_doc.time,
 		"log_type": checkin_doc.log_type,
 		"matched_location": matched_location,
+		"matched_location_name": loc_details.get("location_name") if loc_details else matched_location,
 		"distance_meters": distance,
+		"radius_meters": loc_details.get("radius_m") if loc_details else None,
+		"maps_link": maps_link,
 	}
 
 	_attempt(
@@ -268,8 +289,30 @@ def _validate_location(policy: dict, employee: dict, latitude: float, longitude:
 	all_locs = frappe.get_all(
 		"Mobile Location",
 		filters=filters,
-		fields=["name", "location_name", "latitude", "longitude", "radius_meters", "valid_from", "valid_to"],
+		fields=[
+			"name",
+			"location_name",
+			"latitude",
+			"longitude",
+			"radius_meters",
+			"valid_from",
+			"valid_to",
+			"applies_to",
+			"branch",
+			"department",
+		],
 	)
+
+	specific_loc_names = [loc.name for loc in all_locs if getattr(loc, "applies_to", None) == "Specific employees"]
+	allowed_specific_locs: set[str] = set()
+	if specific_loc_names and employee.get("name"):
+		allowed_specific_locs = set(
+			frappe.get_all(
+				"Mobile Location Employee",
+				filters={"parent": ["in", specific_loc_names], "employee": employee["name"]},
+				pluck="parent",
+			)
+		)
 
 	valid_locs = []
 	for loc in all_locs:
@@ -277,6 +320,16 @@ def _validate_location(policy: dict, employee: dict, latitude: float, longitude:
 			continue
 		if loc.valid_to and getdate(loc.valid_to) < today:
 			continue
+		applies_to = getattr(loc, "applies_to", None) or "All"
+		if applies_to == "Branch" and getattr(loc, "branch", None):
+			if employee.get("branch") != loc.branch:
+				continue
+		elif applies_to == "Department" and getattr(loc, "department", None):
+			if employee.get("department") != loc.department:
+				continue
+		elif applies_to == "Specific employees":
+			if loc.name not in allowed_specific_locs:
+				continue
 		if loc.latitude is None or loc.longitude is None:
 			continue
 		flat_lat, flat_lon = flt(loc.latitude), flt(loc.longitude)
@@ -292,7 +345,7 @@ def _validate_location(policy: dict, employee: dict, latitude: float, longitude:
 			key=lambda item: item[1],
 		)
 		nearest_loc, distance = nearest[0], round(nearest[1], 2)
-		radius = flt(nearest_loc.radius_meters) or 100.0
+		radius = flt(nearest_loc.radius_meters) or 500.0
 		if distance <= radius:
 			return nearest_loc.name, distance, {
 				"distance_m": distance,
@@ -317,7 +370,7 @@ def _validate_location(policy: dict, employee: dict, latitude: float, longitude:
 
 	nearest_loc = nearest[0]
 	distance = round(nearest[1], 2)
-	radius = flt(nearest_loc.radius_meters) or 100.0
+	radius = flt(nearest_loc.radius_meters) or 500.0
 	loc_name = getattr(nearest_loc, "location_name", None) or nearest_loc.name
 
 	details = {

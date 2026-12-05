@@ -19,10 +19,13 @@
   "longitude",
   "google_maps_url",
   "section_optional_links",
+  "applies_to",
   "company",
   "branch",
+  "department",
   "column_break_links",
-  "project"
+  "project",
+  "employees"
  ],
  "fields": [
   {
@@ -42,8 +45,8 @@
    "label": "Enabled"
   },
   {
-   "default": "100",
-   "description": "نصف قطر الدائرة المسموحة حول الدبوس بالمتر (الافتراضي 100م)",
+   "default": "500",
+   "description": "نصف قطر الدائرة المسموحة حول الدبوس بالمتر (50 إلى 5000م، الافتراضي 500م)",
    "fieldname": "radius_meters",
    "fieldtype": "Int",
    "in_list_view": 1,
@@ -118,10 +121,18 @@
    "read_only": 1
   },
   {
-   "collapsible": 1,
    "fieldname": "section_optional_links",
    "fieldtype": "Section Break",
-   "label": "Optional Links"
+   "label": "Eligibility & Scope"
+  },
+  {
+   "default": "All",
+   "description": "نطاق الموظفين المسموح لهم بهذا الموقع",
+   "fieldname": "applies_to",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Applies To",
+   "options": "All\nBranch\nDepartment\nSpecific employees"
   },
   {
    "description": "ربط اختياري بالشركة",
@@ -131,11 +142,20 @@
    "options": "Company"
   },
   {
-   "description": "ربط اختياري بالفرع",
+   "depends_on": "eval:doc.applies_to=='Branch'",
+   "description": "الفرع المستهدف عند اختيار Branch",
    "fieldname": "branch",
    "fieldtype": "Link",
    "label": "Branch",
    "options": "Branch"
+  },
+  {
+   "depends_on": "eval:doc.applies_to=='Department'",
+   "description": "القسم المستهدف عند اختيار Department",
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Department",
+   "options": "Department"
   },
   {
    "fieldname": "column_break_links",
@@ -147,6 +167,14 @@
    "fieldtype": "Link",
    "label": "Project",
    "options": "Project"
+  },
+  {
+   "depends_on": "eval:doc.applies_to=='Specific employees'",
+   "description": "الموظفون المحددون عند اختيار Specific employees",
+   "fieldname": "employees",
+   "fieldtype": "Table",
+   "label": "Allowed Employees",
+   "options": "Mobile Location Employee"
   }
  ],
  "links": [],
