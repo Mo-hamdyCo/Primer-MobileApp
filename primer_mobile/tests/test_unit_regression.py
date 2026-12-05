@@ -1,0 +1,250 @@
+"""Fast standalone unit regression suite (runs offline via python -m unittest)."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import sys
+import types
+import unittest
+from datetime import datetime, timezone
+
+
+def _install_frappe_stub():
+	"""Install a minimal frappe stub so pure core helpers can be imported and tested offline."""
+	if "frappe" in sys.modules and getattr(sys.modules["frappe"], "__file__", None):
+		return False  # real frappe already present
+
+	frappe = types.ModuleType("frappe")
+
+	class _Dict(dict):
+		def __getattr__(self, k):
+			return self.get(k)
+
+		def __setattr__(self, k, v):
+			self[k] = v
+
+	class AuthenticationError(Exception):
+		pass
+
+	class PermissionError(Exception):
+		pass
+
+	class ValidationError(Exception):
+		pass
+
+	class DoesNotExistError(Exception):
+		pass
+
+	frappe._dict = _Dict
+	frappe.AuthenticationError = AuthenticationError
+	frappe.PermissionError = PermissionError
+	frappe.ValidationError = ValidationError
+	frappe.DoesNotExistError = DoesNotExistError
+	frappe._ = lambda msg, *a, **kw: msg
+	frappe.local = _Dict(
+		response=_Dict(),
+		session=_Dict(user="emp@example.com"),
+		form_dict=_Dict(),
+		lang="ar",
+	)
+	frappe.session = frappe.local.session
+	frappe.flags = _Dict(in_test=False)
+	frappe.whitelist = lambda *a, **kw: (lambda fn: fn)
+	frappe.throw = lambda msg, exc=ValidationError, **kw: (_ for _ in ()).throw(exc(msg))
+	frappe.generate_hash = lambda length=16: ("a" * length)[:length]
+	frappe.log_error = lambda *a, **kw: None
+	frappe.get_request_header = lambda name, default=None: default
+	frappe.has_permission = lambda *a, **kw: False
+	frappe.get_roles = lambda *a, **kw: ["Employee"]
+	frappe.cache = _Dict(get_value=lambda k: None, set_value=lambda k, v, **kw: None, delete_value=lambda k: None)
+	frappe.db = _Dict(
+		exists=lambda *a, **kw: False,
+		get_value=lambda *a, **kw: None,
+		get_single_value=lambda *a, **kw: None,
+		set_value=lambda *a, **kw: None,
+		has_column=lambda *a, **kw: False,
+		table_exists=lambda *a, **kw: True,
+		commit=lambda: None,
+		sql=lambda *a, **kw: [],
+	)
+	frappe.get_all = lambda *a, **kw: []
+	frappe.get_doc = lambda *a, **kw: _Dict(insert=lambda **ikw: _Dict(name="CHK-001", time=datetime.now(), log_type="IN"))
+
+	utils = types.ModuleType("frappe.utils")
+	utils.cint = lambda v, default=0: int(float(v)) if v not in (None, "") else default
+	utils.flt = lambda v, precision=None: float(v) if v not in (None, "") else 0.0
+	utils.now_datetime = lambda: datetime(2026, 12, 5, 10, 0, 0)
+	utils.nowdate = lambda: "2026-12-05"
+	utils.getdate = lambda v=None: datetime.strptime(str(v)[:10], "%Y-%m-%d").date() if v else datetime(2026, 12, 5).date()
+	utils.get_datetime = lambda v=None: (
+		v if isinstance(v, datetime) else datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+	)
+	utils.add_to_date = lambda dt, **kw: dt
+	utils.get_system_timezone = lambda: "Africa/Cairo"
+	utils.get_url = lambda *a, **kw: "https://primers.cloud"
+
+	model_mod = types.ModuleType("frappe.model")
+	doc_mod = types.ModuleType("frappe.model.document")
+	doc_mod.Document = object
+
+	frappe.utils = utils
+	frappe.model = model_mod
+	sys.modules["frappe"] = frappe
+	sys.modules["frappe.utils"] = utils
+	sys.modules["frappe.model"] = model_mod
+	sys.modules["frappe.model.document"] = doc_mod
+	return True
+
+
+class TestUnitRegressionV3(unittest.TestCase):
+	@classmethod
+	def setUpClass(cls):
+		cls._stub_installed = _install_frappe_stub()
+
+	def test_auth_digest_and_form_dict_preservation(self):
+		auth_mod = importlib.import_module("primer_mobile.core.auth")
+		digest = auth_mod._digest("secret-token")
+		self.assertEqual(digest, hashlib.sha256(b"secret-token").hexdigest())
+		self.assertGreaterEqual(auth_mod.REFRESH_GRACE_SECONDS, 60)
+
+	def test_checkin_haversine_and_geofence_validation(self):
+		frappe = sys.modules["frappe"]
+		checkin_mod = importlib.import_module("primer_mobile.core.checkin")
+
+		# Zero distance at identical point
+		self.assertAlmostEqual(checkin_mod._distance_meters(30.0444, 31.2357, 30.0444, 31.2357), 0.0, places=3)
+		# ~180km between Cairo and Alexandria
+		d = checkin_mod._distance_meters(30.0444, 31.2357, 31.2001, 29.9187)
+		self.assertTrue(160000 < d < 210000)
+
+		# Mocked location array of Mobile Location records
+		hq = frappe._dict(
+			name="LOC-HQ",
+			location_name="HQ",
+			latitude=30.0444,
+			longitude=31.2357,
+			radius_meters=500,
+			valid_from=None,
+			valid_to=None,
+		)
+		orig_get_all = frappe.get_all
+		frappe.get_all = lambda *a, **kw: [hq]
+		try:
+			loc_id, dist, details = checkin_mod._validate_location(
+				{"checkin_mode": "GEOFENCE", "locations": ["LOC-HQ"]},
+				{"name": "EMP-001"},
+				30.0445,
+				31.2358,
+			)
+			self.assertEqual(loc_id, "LOC-HQ")
+			self.assertLess(dist, 50)
+			self.assertEqual(details["radius_m"], 500.0)
+
+			# Outside geofence raises OUTSIDE_GEOFENCE
+			with self.assertRaises(ValueError) as ctx:
+				checkin_mod._validate_location(
+					{"checkin_mode": "GEOFENCE", "locations": ["LOC-HQ"]},
+					{"name": "EMP-001"},
+					30.1000,
+					31.3000,
+				)
+			self.assertEqual(str(ctx.exception), "OUTSIDE_GEOFENCE")
+
+			# ANYWHERE_WITH_GPS allows check-in anywhere
+			loc2, dist2, _ = checkin_mod._validate_location(
+				{"checkin_mode": "ANYWHERE_WITH_GPS", "locations": ["LOC-HQ"]},
+				{"name": "EMP-001"},
+				30.1000,
+				31.3000,
+			)
+			self.assertIsNone(loc2)
+			self.assertGreater(dist2, 500)
+		finally:
+			frappe.get_all = orig_get_all
+
+	def test_checkin_policy_shape_and_feature_aliases(self):
+		access_mod = importlib.import_module("primer_mobile.core.access")
+		checkin_mod = importlib.import_module("primer_mobile.core.checkin")
+
+		policy = access_mod.get_checkin_policy(
+			{
+				"name": "Default",
+				"checkin_mode": "GEOFENCE",
+				"require_selfie": 1,
+				"require_reason": 0,
+				"block_mock_location": 1,
+				"max_gps_accuracy_meters": 50,
+				"minimum_interval_minutes": 2,
+				"locations": [{"location": "LOC-HQ"}],
+			}
+		)
+		self.assertTrue(policy["enforce_geofence"])
+		self.assertTrue(policy["requires_selfie"])
+		self.assertEqual(policy["max_gps_accuracy_meters"], 50)
+		self.assertEqual(policy["locations"], ["LOC-HQ"])
+
+		frappe = sys.modules["frappe"]
+		orig_get_all = frappe.get_all
+		frappe.get_all = lambda *a, **kw: [
+			frappe._dict(feature_key="hr_checkin", route_key="hr_checkin", release_state="AVAILABLE", always_allowed=1)
+		]
+		try:
+			self.assertTrue(checkin_mod._feature_available({"name": "Default", "features": []}, "checkin"))
+		finally:
+			frappe.get_all = orig_get_all
+
+	def test_unauthorized_user_blocked_from_module_doc_view(self):
+		frappe = sys.modules["frappe"]
+		modules_mod = importlib.import_module("primer_mobile.api.v1.modules")
+		orig_has_perm = frappe.has_permission
+		orig_exists = frappe.db.exists
+		orig_get_doc = frappe.get_doc
+		orig_get_all = frappe.get_all
+
+		frappe.local.mobile_session = frappe._dict(user="no_perm@example.com", device="DEV-1")
+		frappe.db.exists = lambda dt, name=None: dt == "Mobile Doc Config" or dt == "DocType"
+		frappe.get_all = lambda *a, **kw: [
+			frappe._dict(name="Standard", enabled=1, priority=100, assignments=[])
+		]
+		frappe.get_doc = lambda dt, name=None: frappe._dict(
+			name="sales_invoice",
+			config_key="sales_invoice",
+			view_type="DocType",
+			target_doctype="Sales Invoice",
+			enabled=1,
+			release_state="AVAILABLE",
+			required_feature=None,
+			assignments=[frappe._dict(applies_to="Everyone")],
+			features=[],
+		)
+		frappe.has_permission = lambda dt, ptype="read", **kw: False
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				modules_mod.list_docs(doc_key="sales_invoice")
+		finally:
+			frappe.has_permission = orig_has_perm
+			frappe.db.exists = orig_exists
+			frappe.get_doc = orig_get_doc
+			frappe.get_all = orig_get_all
+
+	def test_quiet_hours_and_dedup_key(self):
+		frappe = sys.modules["frappe"]
+		disp = importlib.import_module("primer_mobile.notifications.dispatcher")
+		notif = frappe._dict(
+			category="leave_status",
+			reference_doctype="Leave Application",
+			reference_name="HR-LAP-001",
+			notification_type="status_update",
+		)
+		k1 = disp._build_dedup_key("DEV-1", notif)
+		k2 = disp._build_dedup_key("DEV-1", notif)
+		self.assertEqual(k1, k2)
+		self.assertEqual(len(k1), 64)
+
+		orig_get_value = frappe.db.get_value
+		frappe.db.get_value = lambda *a, **kw: None
+		try:
+			self.assertFalse(disp._in_quiet_hours("user@example.com", "DEV-1"))
+		finally:
+			frappe.db.get_value = orig_get_value

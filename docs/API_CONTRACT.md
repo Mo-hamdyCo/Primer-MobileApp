@@ -1,0 +1,40 @@
+# Primers Mobile API v1 Contract
+
+**Version:** `api_version = 1` (Additive-only — never rename, remove, or change meaning of existing endpoints, response keys, or enums).
+
+Base URL: `https://<site>/api/method/primer_mobile.api.v1.<module>.<function>`
+
+Required authenticated headers:
+- `Authorization: Bearer <access_token>`
+- `X-Device-Id: <device_uuid>`
+- `X-App-Version-Code: <integer>`
+- `Accept-Language: ar | en`
+
+---
+
+## Endpoints Summary
+
+### 1. Public & Auth
+- `GET public.handshake(app_version_code=None)` — returns `{api_version, status, min_version_code, latest_version_code, latest_version_name, force_update, message}` (`status`: `OK | DISABLED | MAINTENANCE | UPDATE_REQUIRED`).
+- `POST auth.issue_session(device_id, platform="ANDROID", app_version_code=None, device_name=None)` — requires native Frappe login; returns `{access_token, refresh_token, expires_in_seconds, access_expires_at, refresh_expires_at, device, status}`.
+- `POST auth.refresh(refresh_token, device_id)` — guest-allowed rotating refresh; returns new token pair; honors grace window; rejects revoked/blocked/expired devices.
+- `POST auth.logout()` — revokes current device session.
+
+### 2. Core App & Device
+- `GET/POST app.get_config_version()` — `{config_version}`.
+- `GET/POST app.bootstrap()` — `{access_granted, config_version, server_timezone, currency, week_start, user, employee, profile, features, feature_availability, modules, menu, checkin_policy, locations, maps, ui, branding, firebase, support, notification_categories, notification_prefs, approval_sources, doc_configs}`. Error `NO_PROFILE` (HTTP 403) when user has no profile.
+- `POST app.upload_file(purpose="checkin_photo")` — max 5 MB temporary upload.
+- `POST device.register_push_token(token)` / `POST device.unregister_push_token()`.
+
+### 3. HR & Attendance
+- `GET/POST hr.get_home()`, `hr.get_checkin_state()`, `hr.get_attendance(month=None)`, `hr.get_holidays(year=None)`.
+- `POST hr.checkin(latitude, longitude, accuracy_m=10.0, accuracy_meters=None, is_mock=0, is_mock_location=0, captured_at_utc=None, device_id=None, idempotency_key=None, location_id=None, log_type=None, reason=None, photo_file_id=None)` — validates policy, mock GPS, accuracy, geofence (`GEOFENCE`/`GEOFENCE_STRICT`, `ANYWHERE_WITH_GPS`/`ANY_WITH_LOCATION`, `ANYWHERE_WITH_REASON`/`ANY_WITH_REASON`, `FIELD`), returns `{ok, log_name, employee_checkin, time_utc, log_type, matched_location, flags}` or HTTP 400 structured domain error (`NO_ACTIVE_EMPLOYEE`, `NO_PROFILE`, `FEATURE_DISABLED`, `NO_CHECKIN_POLICY`, `INVALID_COORDINATES`, `CLOCK_SKEW_EXCEEDED`, `MOCK_LOCATION_REPORTED`, `GPS_ACCURACY_TOO_LOW`, `REASON_REQUIRED`, `SELFIE_REQUIRED`, `NO_VALID_LOCATION`, `OUTSIDE_GEOFENCE`, `HRMS_CHECKIN_REJECTED`).
+- Leave & Payslips: `hr.get_leave_balance`, `hr.get_leave_types`, `hr.get_leave_approver`, `hr.validate_leave`, `hr.apply_leave`, `hr.list_leaves`, `hr.get_leave`, `hr.cancel_leave`, `hr.list_payslips`, `hr.get_payslip`, `hr.download_payslip_pdf`.
+
+### 4. Approvals, Modules & Notifications
+- `POST approvals.list`, `approvals.get`, `approvals.action`.
+- `POST modules.get_kpis`, `GET/POST modules.list_docs`, `modules.get_doc`, `modules.run_report`, `POST modules.search_items`, `modules.item_stock`.
+- `GET notifications.get_prefs`, `POST notifications.update_prefs`, `POST notifications.list`, `mark_as_read`, `mark_all_read_endpoint`, `GET unread_count_endpoint`.
+
+### 5. Admin (Desk Only)
+- `admin.test_fcm_configuration`, `admin.send_test_push`, `admin.preview_bootstrap`, `admin.create_default_configuration`, `admin.force_relogin`, `admin.block_device`, `admin.unblock_device`, `admin.force_relogin_all`.
