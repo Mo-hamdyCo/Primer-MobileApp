@@ -28,5 +28,5 @@ def handshake(app_version_code: int | None = None) -> dict:
 		"message": settings.maintenance_message_ar if frappe.local.lang == "ar" else settings.maintenance_message_en,
 		"canonical_url": get_url(),
 		"company_name": settings.app_display_name or frappe.db.get_default("company") or "Primers Mobile",
-		"logo_url": getattr(settings, "company_logo", None) or None,
+		"logo_url": getattr(settings, "brand_logo", None) or getattr(settings, "company_logo", None) or None,
 	}

@@ -490,7 +490,7 @@ def bootstrap(user: str) -> dict:
 		},
 		"branding": {
 			"name": settings.app_display_name or "Primers Mobile",
-			"logo_url": getattr(settings, "company_logo", None) or None,
+			"logo_url": getattr(settings, "brand_logo", None) or getattr(settings, "company_logo", None) or None,
 			"accent_color": settings.accent_color or "#00BFFF",
 		},
 		"firebase": {
