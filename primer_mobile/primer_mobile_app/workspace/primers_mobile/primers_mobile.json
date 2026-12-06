@@ -149,7 +149,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "٥. الأجهزة والسجلات",
-   "link_count": 5,
+   "link_count": 6,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -187,6 +187,16 @@
   {
    "hidden": 0,
    "is_query_report": 0,
+   "label": "التعميمات والإعلانات (Mobile Announcement)",
+   "link_count": 0,
+   "link_to": "Mobile Announcement",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
    "label": "تفضيلات المستخدمين (Mobile User Settings)",
    "link_count": 0,
    "link_to": "Mobile User Settings",
@@ -205,7 +215,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-06 17:25:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Primers Mobile",

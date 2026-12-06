@@ -12,10 +12,11 @@ from datetime import datetime, timezone
 
 def _install_frappe_stub():
 	"""Install a minimal frappe stub so pure core helpers can be imported and tested offline."""
-	if "frappe" in sys.modules and getattr(sys.modules["frappe"], "__file__", None):
-		return False  # real frappe already present
+	if "frappe" in sys.modules and (getattr(sys.modules["frappe"], "__file__", None) or getattr(sys.modules["frappe"], "_is_pm_stub", False)):
+		return False  # real frappe or existing stub already present
 
 	frappe = types.ModuleType("frappe")
+	frappe._is_pm_stub = True
 
 	class _Dict(dict):
 		def __getattr__(self, k):
@@ -99,6 +100,18 @@ def _install_frappe_stub():
 	utils.add_days = lambda dt, days=0: dt
 	utils.get_system_timezone = lambda: "Africa/Cairo"
 	utils.get_url = lambda *a, **kw: "https://primers.cloud"
+	import re as _re
+	utils.strip_html = lambda text: _re.sub(r"<[^>]+>", "", str(text or ""))
+
+	if "requests" not in sys.modules:
+		req_mod = types.ModuleType("requests")
+		req_mod.Response = object
+		req_mod.Session = object
+		req_adp = types.ModuleType("requests.adapters")
+		req_adp.HTTPAdapter = lambda *a, **kw: None
+		req_mod.adapters = req_adp
+		sys.modules["requests"] = req_mod
+		sys.modules["requests.adapters"] = req_adp
 
 	model_mod = types.ModuleType("frappe.model")
 	doc_mod = types.ModuleType("frappe.model.document")
@@ -342,7 +355,7 @@ class TestUnitRegressionV3(unittest.TestCase):
 			self.assertEqual(res["total_users"], 450)
 			self.assertEqual(res["queued_chunks"], 3)
 			self.assertEqual([c[2] for c in calls], [200, 200, 50])
-			self.assertTrue(all(c[1] == "mobile_push" for c in calls))
+			self.assertTrue(all(c[1] == "long" for c in calls))
 		finally:
 			frappe.enqueue = orig_enqueue
 

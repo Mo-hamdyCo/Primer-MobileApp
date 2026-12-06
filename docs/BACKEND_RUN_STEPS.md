@@ -72,3 +72,43 @@ Configured in **Primers Mobile Settings** and Frappe core:
 - **Mobile Device (`enabled` / `status`)**: Revoke or block a single phone from Desk using `primer_mobile.api.v1.admin.block_device` or `force_relogin`.
 - **Frappe System Settings → `session_expiry`**: Affects only the short-lived `sid` cookie during native `/api/method/login` + `issue_session` exchange; it does NOT expire mobile bearer/refresh tokens.
 - **User (`enabled`)**: Checked on every bearer and refresh call (`SESSION_REVOKED` if disabled).
+
+---
+
+## 7. Notifications Pipeline Update — Local WSL & Cloud (`v15`) Commands
+
+### A. Offline Unit Tests & Preflight (runs anywhere without bench)
+
+```bash
+cd apps/primer_mobile
+python3 scripts/preflight.py
+python3 -m unittest discover -s primer_mobile/tests -p "test_unit_*.py" -v
+python3 -m compileall -q primer_mobile
+```
+
+### B. Local WSL Site Verification
+
+```bash
+# Replace <local-site> with your local bench site name (e.g., site1.local)
+bench --site <local-site> backup --with-files
+bench --site <local-site> migrate
+bench --site <local-site> clear-cache
+bench doctor
+# Verify catalog seeding + FCM validation + inline test push:
+bench --site <local-site> execute primer_mobile.api.v1.admin.fcm_test --kwargs "{'validate_only': 1}"
+bench --site <local-site> execute primer_mobile.api.v1.admin.send_test_push --kwargs "{'user': 'Administrator'}"
+```
+
+### C. Cloud Server (`v15`) Deployment
+
+```bash
+cd ~/frappev15
+bench --site v15 backup
+cd apps/primer_mobile
+git pull
+cd ../..
+bench --site v15 migrate
+bench --site v15 clear-cache
+bench restart
+bench --site v15 execute primer_mobile.api.v1.admin.fcm_health
+```

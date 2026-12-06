@@ -72,3 +72,36 @@ def purge_expired_mobile_data() -> None:
 	_delete_in_batches("Mobile Notification", {"modified": ["<", cutoff]})
 	_delete_in_batches("Mobile Idempotency Record", {"expires_at": ["<", now]})
 	_delete_in_batches("Mobile Temporary Upload", {"expires_at": ["<", now]})
+	_prune_stale_fcm_tokens(now)
+
+
+def _prune_stale_fcm_tokens(now=None) -> int:
+	"""Clear FCM tokens inactive for >= 270 days (FCM expires long-idle tokens)."""
+	if not frappe.db.table_exists("Mobile Device"):
+		return 0
+	now = now or now_datetime()
+	stale_cutoff = add_days(now, -270)
+	stale_devices = frappe.get_all(
+		"Mobile Device",
+		filters={"fcm_token_hash": ["!=", ""], "modified": ["<", stale_cutoff]},
+		fields=["name", "fcm_token_updated_at", "last_seen_at"],
+		limit_page_length=500,
+	)
+	pruned = 0
+	for d in stale_devices:
+		ref_dt = d.get("fcm_token_updated_at") or d.get("last_seen_at")
+		if ref_dt and ref_dt >= stale_cutoff:
+			continue
+		try:
+			doc = frappe.get_doc("Mobile Device", d.name)
+			doc.set_password("fcm_token", "")
+			frappe.db.set_value(
+				"Mobile Device",
+				d.name,
+				{"fcm_token_hash": "", "fcm_token_updated_at": None},
+				update_modified=False,
+			)
+			pruned += 1
+		except Exception:
+			frappe.log_error(title=f"Failed to prune stale FCM token on {d.name}")
+	return pruned

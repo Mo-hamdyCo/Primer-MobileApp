@@ -31,6 +31,14 @@ class PrimersMobileSettings(Document):
 			self.map_tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 		if not self.map_attribution:
 			self.map_attribution = "© OpenStreetMap contributors"
+		if not getattr(self, "hr_alert_roles", None):
+			self.hr_alert_roles = "HR Manager"
+		if cint(getattr(self, "reminder_checkin_minutes_before", 0)) <= 0:
+			self.reminder_checkin_minutes_before = 15
+		if cint(getattr(self, "reminder_checkout_minutes_after", 0)) <= 0:
+			self.reminder_checkout_minutes_after = 30
+		if not getattr(self, "digest_time", None):
+			self.digest_time = "09:00:00"
 		try:
 			base = get_url().rstrip("/")
 			self.server_url_display = base
@@ -41,6 +49,7 @@ class PrimersMobileSettings(Document):
 	def on_update(self) -> None:
 		frappe.cache.delete_value("primers_mobile:config_version")
 		frappe.cache.delete_value("pm:settings")
+		frappe.cache.delete_value("pm:fcm:config_blocked")
 		_sync_categories_from_settings(self)
 
 

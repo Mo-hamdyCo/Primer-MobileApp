@@ -92,33 +92,56 @@ frappe.ui.form.on("Primers Mobile Settings", {
 			});
 		}, __("Actions"));
 
-		frm.add_custom_button(__("Validate FCM"), function () {
+		render_fcm_health(frm);
+
+		frm.add_custom_button(__("Validate configuration"), function () {
 			frappe.call({
-				method: "primer_mobile.api.v1.admin.test_fcm_configuration",
+				method: "primer_mobile.api.v1.admin.fcm_test",
+				args: { validate_only: 1 },
 				freeze: true,
 				callback(r) {
 					if (r.message) {
 						frappe.msgprint({
-							title: r.message.ok ? __("Success") : __("Configuration Error"),
+							title: r.message.ok ? __("FCM Configuration Valid") : __("Configuration Error"),
 							indicator: r.message.ok ? "green" : "red",
-							message: r.message.message,
+							message: frappe.utils.escape_html(r.message.message || ""),
 						});
+						render_fcm_health(frm);
 					}
 				},
 			});
 		}, __("Notifications"));
 
-		frm.add_custom_button(__("Send test push"), function () {
+		frm.add_custom_button(__("Send test to my devices"), function () {
+			frappe.call({
+				method: "primer_mobile.api.v1.admin.fcm_test",
+				args: { user: frappe.session.user, validate_only: 0 },
+				freeze: true,
+				callback(r) {
+					if (r.message) {
+						frappe.msgprint({
+							title: r.message.ok ? __("Test Push Dispatched") : __("Test Push Failed"),
+							indicator: r.message.ok ? "green" : "orange",
+							message: frappe.utils.escape_html(r.message.message || ""),
+						});
+						render_fcm_health(frm);
+					}
+				},
+			});
+		}, __("Notifications"));
+
+		frm.add_custom_button(__("Send test push (select user)"), function () {
 			frappe.prompt(
 				[{ fieldname: "user", fieldtype: "Link", options: "User", label: __("User"), default: frappe.session.user }],
 				function (values) {
 					frappe.call({
-						method: "primer_mobile.api.v1.admin.send_test_push",
-						args: { user: values.user },
+						method: "primer_mobile.api.v1.admin.fcm_test",
+						args: { user: values.user, validate_only: 0 },
 						freeze: true,
 						callback(r) {
 							if (r.message) {
 								frappe.msgprint(r.message.message);
+								render_fcm_health(frm);
 							}
 						},
 					});
@@ -128,3 +151,34 @@ frappe.ui.form.on("Primers Mobile Settings", {
 		}, __("Notifications"));
 	},
 });
+
+function render_fcm_health(frm) {
+	const field = frm.fields_dict.fcm_health_html;
+	if (!field) return;
+	frappe.call({
+		method: "primer_mobile.api.v1.admin.fcm_health",
+		callback(r) {
+			const h = r.message;
+			if (!h) return;
+			const pill = h.ok
+				? `<span class="indicator-pill green">${__("Healthy")}</span>`
+				: `<span class="indicator-pill orange">${__("Attention Needed")}</span>`;
+			const blockedHtml = h.config_blocked
+				? `<div class="text-danger" style="margin-top:4px;"><b>Blocked:</b> ${frappe.utils.escape_html(h.config_blocked.code || "")} — ${frappe.utils.escape_html(h.config_blocked.message || "")}</div>`
+				: "";
+			const html = `
+				<div class="well well-sm" style="margin:4px 0;padding:10px 14px;">
+					<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+						<strong>${__("FCM Health Status")}</strong> ${pill}
+					</div>
+					<div class="row text-muted" style="font-size:12px;">
+						<div class="col-sm-4"><b>${__("24h Sent")}:</b> ${h.sent_24h || 0} &nbsp;|&nbsp; <b>${__("Failed")}:</b> ${h.failed_24h || 0}</div>
+						<div class="col-sm-4"><b>${__("Last Success")}:</b> ${frappe.utils.escape_html(h.last_success_at || "—")}</div>
+						<div class="col-sm-4"><b>${__("Last Error")}:</b> ${frappe.utils.escape_html(h.last_error_code ? `${h.last_error_code} (${h.last_error_at || ""})` : "—")}</div>
+					</div>
+					${blockedHtml}
+				</div>`;
+			field.$wrapper.html(html);
+		},
+	});
+}

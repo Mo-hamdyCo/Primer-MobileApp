@@ -12,3 +12,4 @@ primer_mobile.patches.v1_3_locations_v3
 primer_mobile.patches.v1_4_missions_v3
 primer_mobile.patches.v1_5_missions_workflow_v3
 primer_mobile.patches.v1_6_sync_workspace_and_doctypes
+primer_mobile.patches.v1_7_notifications_catalog

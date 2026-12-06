@@ -1,7 +1,8 @@
-"""Event handlers for triggering mobile push notifications from ERPNext/HRMS events.
+"""Document event hooks and generic bridges routed through emitter.emit().
 
-All push notifications are enqueued to run AFTER the database transaction commits,
-so failed transactions never trigger phantom push notifications.
+CRITICAL RULE: Every handler MUST be wrapped in try/except + frappe.log_error
+and enqueue heavy work after commit. A notification failure must NEVER break
+saving or submitting any ERPNext / HRMS / custom document.
 """
 
 from __future__ import annotations
@@ -10,109 +11,275 @@ import frappe
 from frappe.utils import strip_html
 
 
-def on_pwa_notification_created(doc, method: str | None = None) -> None:
-	"""Handler for PWA Notification inserted by HRMS PWANotificationsMixin.
+def _employee_user(employee_id: str | None) -> str | None:
+	if not employee_id:
+		return None
+	return frappe.db.get_value("Employee", employee_id, "user_id")
 
-	PWA Notification fields:
-	  to_user: recipient User ID
-	  from_user: sender User ID
-	  message: text message (may contain <b> tags)
-	  reference_document_type: e.g. "Leave Application"
-	  reference_document_name: e.g. "HR-LAP-00001"
-	"""
-	if not doc.to_user:
-		return
 
-	from primer_mobile.notifications.builder import send_notification
+def _safe_emit(event_key: str, recipients, doc=None, context=None, **kwargs) -> None:
+	from primer_mobile.notifications.emitter import emit
 
-	clean_message = strip_html(doc.message or "")
-	ref_type = doc.reference_document_type or ""
-	ref_name = doc.reference_document_name or ""
+	emit(event_key, recipients, doc=doc, context=context, enqueue=True, **kwargs)
 
-	# Classify notification type & category based on message content and reference
-	is_approval_request = "raised a new" in clean_message or "for approval" in clean_message
-	is_status_update = "Approved" in clean_message or "Rejected" in clean_message or "cancelled" in clean_message.lower()
 
-	if is_approval_request:
-		category_key = "approvals"
-		notification_type = "approval_requested"
-		route = f"approval/{ref_type}/{ref_name}" if ref_type and ref_name else "notifications"
-		title_en = f"New {ref_type or 'Document'} for Approval"
-		title_ar = f"طلب {ref_type or 'مستند'} جديد للاعتماد"
-		body_en = clean_message
-		body_ar = f"تم تقديم طلب {ref_type or ''} جديد ({ref_name}) للاعتماد."
-	elif is_status_update:
-		if ref_type == "Leave Application":
-			category_key = "leave_status"
-			notification_type = "leave_status_changed"
-			route = f"leave/{ref_name}"
-			title_en = "Leave Application Status Updated"
-			title_ar = "تحديث حالة طلب الإجازة"
-		else:
-			category_key = "approvals"
-			notification_type = "approval_requested"
-			route = f"approval/{ref_type}/{ref_name}" if ref_type and ref_name else "notifications"
-			title_en = f"{ref_type} Status Updated"
-			title_ar = f"تحديث حالة {ref_type}"
+def _status_changed_to(doc, allowed: set[str]) -> str | None:
+	status = getattr(doc, "status", None)
+	if not status or status not in allowed:
+		return None
+	try:
+		if hasattr(doc, "has_value_changed") and not doc.has_value_changed("status"):
+			before = doc.get_doc_before_save() if hasattr(doc, "get_doc_before_save") else None
+			if before and getattr(before, "status", None) == status:
+				return None
+	except Exception:
+		pass
+	return status
 
-		body_en = clean_message
-		body_ar = clean_message
-	else:
-		category_key = "system"
-		notification_type = "system"
-		route = f"approval/{ref_type}/{ref_name}" if ref_type and ref_name else "notifications"
-		title_en = ref_type or "Notification"
-		title_ar = "إشعار جديد"
-		body_en = clean_message
-		body_ar = clean_message
 
-	send_notification(
-		user=doc.to_user,
-		category_key=category_key,
-		notification_type=notification_type,
-		title_en=title_en,
-		title_ar=title_ar,
-		body_en=body_en,
-		body_ar=body_ar,
-		source_doctype=ref_type or None,
-		source_name=ref_name or None,
-		route=route,
-		enqueue=True,
-	)
+def on_leave_application_event(doc, method: str | None = None) -> None:
+	try:
+		status = getattr(doc, "status", None)
+		if method == "after_insert" and status == "Open" and getattr(doc, "leave_approver", None):
+			_safe_emit("leave.requested", doc.leave_approver, doc=doc, state="Open")
+			return
+
+		if method == "on_update":
+			if status == "Open" and getattr(doc, "leave_approver", None):
+				if hasattr(doc, "has_value_changed") and doc.has_value_changed("leave_approver"):
+					_safe_emit("leave.requested", doc.leave_approver, doc=doc, state="Open")
+					return
+
+		decided = _status_changed_to(doc, {"Approved", "Rejected", "Cancelled"})
+		if method == "on_cancel":
+			decided = "Cancelled"
+		if decided and getattr(doc, "employee", None):
+			emp_user = _employee_user(doc.employee)
+			if emp_user:
+				_safe_emit("leave.decided", emp_user, doc=doc, context={"state": decided}, state=decided)
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_leave_application_event failed")
 
 
 def on_salary_slip_submitted(doc, method: str | None = None) -> None:
-	"""Handler for Salary Slip on_submit.
+	"""CRITICAL SECURITY: Never include salary amounts in notification text/payload."""
+	try:
+		emp_user = _employee_user(getattr(doc, "employee", None))
+		if not emp_user:
+			return
+		period = doc.get("month_name") or str(doc.get("start_date") or "")
+		_safe_emit("payslip.ready", emp_user, doc=doc, context={"period": period}, state="Submitted")
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_salary_slip_submitted failed")
 
-	Notifies the employee that their payslip is available.
-	CRITICAL SECURITY: Never include salary amounts in the push notification!
-	"""
-	if not doc.employee:
-		return
 
-	user_id = frappe.db.get_value("Employee", doc.employee, "user_id")
-	if not user_id:
-		return
+def on_attendance_request_event(doc, method: str | None = None) -> None:
+	try:
+		emp = getattr(doc, "employee", None)
+		if method == "after_insert":
+			approver = frappe.db.get_value("Employee", emp, "leave_approver") if emp else None
+			if not approver and emp:
+				reports_to = frappe.db.get_value("Employee", emp, "reports_to")
+				approver = _employee_user(reports_to)
+			if approver:
+				_safe_emit("attendance_request.requested", approver, doc=doc, state="Requested")
+			return
 
-	from primer_mobile.notifications.builder import send_notification
+		if method in ("on_submit", "on_cancel", "on_update"):
+			state = "Cancelled" if method == "on_cancel" else ("Approved" if getattr(doc, "docstatus", 0) == 1 else getattr(doc, "workflow_state", None) or getattr(doc, "status", None))
+			if method == "on_update" and not (hasattr(doc, "has_value_changed") and doc.has_value_changed("workflow_state")):
+				return
+			emp_user = _employee_user(emp)
+			if emp_user and state:
+				_safe_emit("attendance_request.decided", emp_user, doc=doc, context={"state": state}, state=state)
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_attendance_request_event failed")
 
-	month_label = doc.get("month_name") or str(doc.get("start_date") or "")
 
-	title_en = "Payslip Available"
-	title_ar = "تم إصدار قسيمة الراتب"
-	body_en = f"Your payslip for {month_label} is now available."
-	body_ar = f"تم إصدار قسيمة الراتب الخاصة بك لشهر {month_label}."
+def on_expense_claim_event(doc, method: str | None = None) -> None:
+	try:
+		if method in ("after_insert", "on_update"):
+			approval_status = getattr(doc, "approval_status", None)
+			approver = getattr(doc, "expense_approver", None)
+			if method == "after_insert" and approver and approval_status in (None, "", "Draft"):
+				_safe_emit("expense_claim.requested", approver, doc=doc, state="Draft")
+				return
+			if approval_status in ("Approved", "Rejected"):
+				if hasattr(doc, "has_value_changed") and not doc.has_value_changed("approval_status"):
+					return
+				emp_user = _employee_user(getattr(doc, "employee", None))
+				if emp_user:
+					_safe_emit("expense_claim.decided", emp_user, doc=doc, context={"state": approval_status}, state=approval_status)
+		elif method in ("on_submit", "on_cancel"):
+			state = "Cancelled" if method == "on_cancel" else (getattr(doc, "approval_status", None) or "Submitted")
+			emp_user = _employee_user(getattr(doc, "employee", None))
+			if emp_user:
+				_safe_emit("expense_claim.decided", emp_user, doc=doc, context={"state": state}, state=state)
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_expense_claim_event failed")
 
-	send_notification(
-		user=user_id,
-		category_key="payroll",
-		notification_type="salary_slip_submitted",
-		title_en=title_en,
-		title_ar=title_ar,
-		body_en=body_en,
-		body_ar=body_ar,
-		source_doctype="Salary Slip",
-		source_name=doc.name,
-		route=f"payslip/{doc.name}",
-		enqueue=True,
-	)
+
+def on_shift_assignment_event(doc, method: str | None = None) -> None:
+	try:
+		if method == "on_update":
+			changed = hasattr(doc, "has_value_changed") and (
+				doc.has_value_changed("shift_type") or doc.has_value_changed("start_date")
+			)
+			if not changed:
+				return
+		emp_user = _employee_user(getattr(doc, "employee", None))
+		if emp_user:
+			_safe_emit("shift.assigned", emp_user, doc=doc, context={"shift_type": getattr(doc, "shift_type", "")}, state=str(getattr(doc, "start_date", "")))
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_shift_assignment_event failed")
+
+
+def on_leave_allocation_submitted(doc, method: str | None = None) -> None:
+	try:
+		emp_user = _employee_user(getattr(doc, "employee", None))
+		if emp_user:
+			_safe_emit("leave.balance_allocated", emp_user, doc=doc, state="Submitted")
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_leave_allocation_submitted failed")
+
+
+def on_mobile_mission_event(doc, method: str | None = None) -> None:
+	try:
+		emp_user = _employee_user(getattr(doc, "employee", None))
+		if method == "after_insert" and getattr(doc, "request_source", "Admin Assigned") == "Admin Assigned":
+			if emp_user:
+				_safe_emit("mission.assigned", emp_user, doc=doc, state="Assigned")
+			return
+		if method == "on_update" and emp_user:
+			if hasattr(doc, "has_value_changed") and doc.has_value_changed("approval_status"):
+				if doc.approval_status == "Approved":
+					_safe_emit("mission.approved", emp_user, doc=doc, state="Approved")
+				elif doc.approval_status == "Rejected":
+					_safe_emit("mission.rejected", emp_user, doc=doc, state="Rejected")
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_mobile_mission_event failed")
+
+
+def on_workflow_action_created(doc, method: str | None = None) -> None:
+	"""Bridge 1a: Workflow Action after_insert (status Open) -> workflow.action_required."""
+	try:
+		if getattr(doc, "status", None) != "Open" or not getattr(doc, "user", None):
+			return
+		ref_dt = getattr(doc, "reference_doctype", None) or ""
+		ref_dn = getattr(doc, "reference_name", None) or ""
+		_safe_emit(
+			"workflow.action_required",
+			doc.user,
+			doc=doc,
+			context={"ref_doctype": ref_dt, "doc_name": ref_dn, "_is_bridge": True},
+			state="Open",
+		)
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_workflow_action_created failed")
+
+
+def on_any_doc_workflow_change(doc, method: str | None = None) -> None:
+	"""Bridge 1b: Generic workflow_state change on any DocType -> workflow.decided."""
+	try:
+		meta = getattr(doc, "meta", None)
+		if not meta or not meta.has_field("workflow_state"):
+			return
+		if not (hasattr(doc, "has_value_changed") and doc.has_value_changed("workflow_state")):
+			return
+		new_state = getattr(doc, "workflow_state", None)
+		if not new_state:
+			return
+		# Skip internal app doctypes to avoid loops
+		if doc.doctype in ("Mobile Notification", "Mobile Push Log", "Mobile Log", "Mobile Device", "Primers Mobile Settings", "Notification Log", "PWA Notification", "Workflow Action"):
+			return
+		recipient = None
+		if getattr(doc, "employee", None):
+			recipient = _employee_user(doc.employee)
+		if not recipient:
+			recipient = getattr(doc, "owner", None)
+		if recipient:
+			_safe_emit(
+				"workflow.decided",
+				recipient,
+				doc=doc,
+				context={"state": new_state, "doc_name": doc.name, "_is_bridge": True},
+				state=new_state,
+			)
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_any_doc_workflow_change failed")
+
+
+def on_notification_log_created(doc, method: str | None = None) -> None:
+	"""Bridge 2: Frappe Notification Log after_insert -> frappe.<type>."""
+	try:
+		for_user = getattr(doc, "for_user", None)
+		if not for_user:
+			return
+		raw_type = (getattr(doc, "type", None) or "alert").strip().lower()
+		type_map = {
+			"assignment": "frappe.assignment",
+			"mention": "frappe.mention",
+			"share": "frappe.share",
+			"energy point": "frappe.alert",
+			"alert": "frappe.alert",
+		}
+		event_key = type_map.get(raw_type, "frappe.alert")
+		subject = " ".join(strip_html(getattr(doc, "subject", None) or "").split()).strip()
+		ref_dt = getattr(doc, "document_type", None) or ""
+		ref_dn = getattr(doc, "document_name", None) or ""
+		_safe_emit(
+			event_key,
+			for_user,
+			doc=doc,
+			context={
+				"subject": subject,
+				"ref_doctype": ref_dt,
+				"ref_name": ref_dn,
+				"_is_bridge": True,
+			},
+			actor=getattr(doc, "from_user", None) or frappe.session.user,
+			state=getattr(doc, "name", ""),
+		)
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_notification_log_created failed")
+
+
+def on_pwa_notification_created(doc, method: str | None = None) -> None:
+	"""Existing HRMS PWA Notification handler — routed through emit() for dedup & bridge suppression."""
+	try:
+		to_user = getattr(doc, "to_user", None)
+		if not to_user:
+			return
+
+		clean_message = " ".join(strip_html(getattr(doc, "message", None) or "").split()).strip()
+		ref_type = getattr(doc, "reference_document_type", None) or ""
+		ref_name = getattr(doc, "reference_document_name", None) or ""
+
+		if ref_type == "Leave Application":
+			if "raised a new" in clean_message or "for approval" in clean_message:
+				event_key = "leave.requested"
+			else:
+				event_key = "leave.decided"
+		elif "raised a new" in clean_message or "for approval" in clean_message:
+			event_key = "workflow.action_required"
+		elif "Approved" in clean_message or "Rejected" in clean_message or "cancelled" in clean_message.lower():
+			event_key = "workflow.decided"
+		else:
+			event_key = "frappe.alert"
+
+		_safe_emit(
+			event_key,
+			to_user,
+			doc={"doctype": ref_type, "name": ref_name} if ref_type and ref_name else None,
+			context={
+				"subject": clean_message,
+				"ref_doctype": ref_type,
+				"ref_name": ref_name,
+				"doc_name": ref_name,
+				"_is_bridge": True,
+			},
+			actor=getattr(doc, "from_user", None),
+			state=getattr(doc, "name", "") or "pwa",
+		)
+	except Exception:
+		frappe.log_error(title="Primers Mobile: on_pwa_notification_created failed")

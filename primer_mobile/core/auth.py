@@ -173,9 +173,16 @@ def authenticate_mobile_bearer() -> None:
 		}
 	)
 
-	# Throttle last_seen_at DB writes to at most once every 5 minutes (300s)
+	# Throttle last_seen_at & app_language DB writes to at most once every 5 minutes (300s)
 	if not dev.last_seen_at or (now - get_datetime(dev.last_seen_at)).total_seconds() >= 300:
-		frappe.db.set_value("Mobile Device", dev.name, "last_seen_at", now, update_modified=False)
+		updates: dict[str, Any] = {"last_seen_at": now}
+		try:
+			accept_lang = frappe.get_request_header("Accept-Language") or ""
+			if accept_lang:
+				updates["app_language"] = accept_lang.split(",")[0].split("-")[0].strip().lower()[:10]
+		except Exception:
+			pass
+		frappe.db.set_value("Mobile Device", dev.name, updates, update_modified=False)
 
 
 def issue_session(
@@ -247,6 +254,18 @@ def issue_session(
 			frappe.throw(_("Maximum active devices reached for this account."), exc=frappe.PermissionError, title="DEVICE_LIMIT")
 		while len(other_active) >= max_devices:
 			oldest = other_active.pop(0)
+			try:
+				from primer_mobile.notifications.emitter import emit
+
+				emit(
+					"session.revoked_elsewhere",
+					user,
+					target_device=oldest.name,
+					enqueue=False,
+					inline_timeout=4,
+				)
+			except Exception:
+				frappe.log_error(title="Primers Mobile: session.revoked_elsewhere push failed")
 			invalidate_token_cache(oldest.get("access_token_hash"))
 			frappe.db.set_value(
 				"Mobile Device",
@@ -263,10 +282,17 @@ def issue_session(
 				update_modified=False,
 			)
 
+	accept_lang = ""
+	try:
+		accept_lang = (frappe.get_request_header("Accept-Language") or "").split(",")[0].split("-")[0].strip().lower()[:10]
+	except Exception:
+		accept_lang = ""
+
 	token_fields = {
 		"platform": platform,
 		"app_version_code": app_version_code,
 		"device_name": device_name,
+		"app_language": accept_lang or getattr(device, "app_language", None) or "en",
 		"status": "ACTIVE",
 		"status_reason": "",
 		"access_token_hash": _digest(access_token),

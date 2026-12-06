@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 
 import frappe
 from frappe import _
@@ -22,16 +23,25 @@ def register_fcm_token(user: str, device_id: str, token: str) -> dict:
 	device_doc = frappe.get_doc("Mobile Device", device.name)
 	device_doc.set_password("fcm_token", token)
 	device_doc.save(ignore_permissions=True)
+	now = now_datetime()
+	updates: dict = {
+		"fcm_token_hash": hashlib.sha256(token.encode()).hexdigest(),
+		"fcm_token_updated_at": now,
+		"last_seen_at": now,
+	}
+	try:
+		accept_lang = frappe.get_request_header("Accept-Language") or ""
+		if accept_lang:
+			updates["app_language"] = accept_lang.split(",")[0].split("-")[0].strip().lower()[:10]
+	except Exception:
+		pass
 	frappe.db.set_value(
 		"Mobile Device",
 		device.name,
-		{
-			"fcm_token_hash": hashlib.sha256(token.encode()).hexdigest(),
-			"last_seen_at": now_datetime(),
-		},
+		updates,
 		update_modified=False,
 	)
-	return {"registered": True}
+	return {"registered": True, "registered_at": now.isoformat()}
 
 
 def unregister_fcm_token(user: str, device_id: str) -> dict:
@@ -42,7 +52,7 @@ def unregister_fcm_token(user: str, device_id: str) -> dict:
 	frappe.db.set_value(
 		"Mobile Device",
 		device.name,
-		{"fcm_token_hash": ""},
+		{"fcm_token_hash": "", "fcm_token_updated_at": None},
 		update_modified=False,
 	)
 	return {"unregistered": True}
@@ -70,6 +80,9 @@ def get_notification_prefs(user: str) -> dict:
 			"category_name",
 			"label_en",
 			"label_ar",
+			"description",
+			"description_en",
+			"description_ar",
 			"mandatory",
 			"default_enabled",
 			"user_configurable",
@@ -104,6 +117,8 @@ def get_notification_prefs(user: str) -> dict:
 				"key": category.category_key,
 				"label_en": category.label_en or category.category_name,
 				"label_ar": category.label_ar or category.category_name,
+				"description_en": getattr(category, "description_en", None) or getattr(category, "description", None) or "",
+				"description_ar": getattr(category, "description_ar", None) or getattr(category, "description", None) or "",
 				"mandatory": bool(cint(category.mandatory)),
 				"default_enabled": bool(cint(category.default_enabled)),
 				"user_configurable": bool(cint(category.user_configurable)),
@@ -252,12 +267,51 @@ def set_preference(
 # ---------------------------------------------------------------------------
 
 
-def list_notifications(user: str, page: int = 1, page_size: int = 20, unread_only: bool = False) -> dict:
-	page = max(cint(page), 1)
-	page_size = min(max(cint(page_size), 1), 50)
-	filters = {"user": user}
+def _caller_lang(user: str) -> str:
+	try:
+		accept = (frappe.get_request_header("Accept-Language") or "").strip().lower()
+		if accept.startswith("ar"):
+			return "ar"
+		if accept.startswith("en"):
+			return "en"
+	except Exception:
+		pass
+	try:
+		u_lang = frappe.db.get_value("User", user, "language") or ""
+		if str(u_lang).lower().startswith("ar"):
+			return "ar"
+	except Exception:
+		pass
+	return "en"
+
+
+def list_notifications(
+	user: str,
+	page: int = 1,
+	page_size: int = 20,
+	unread_only: bool = False,
+	*,
+	cursor: str | None = None,
+	limit: int | None = None,
+	category: str | None = None,
+) -> dict:
+	eff_limit = min(max(cint(limit if limit is not None else page_size) or 30, 1), 50)
+	eff_page = max(cint(page) or 1, 1)
+
+	offset = 0
+	if cursor:
+		try:
+			offset = max(0, int(str(cursor)))
+		except ValueError:
+			offset = 0
+	elif page and cint(page) > 1 and limit is None:
+		offset = (eff_page - 1) * eff_limit
+
+	filters: dict = {"user": user}
 	if unread_only:
 		filters["read_at"] = ["is", "not set"]
+	if category:
+		filters["category"] = category
 
 	rows = frappe.get_list(
 		"Mobile Notification",
@@ -265,6 +319,7 @@ def list_notifications(user: str, page: int = 1, page_size: int = 20, unread_onl
 		fields=[
 			"name",
 			"category",
+			"event_key",
 			"title_ar",
 			"title_en",
 			"body_ar",
@@ -278,15 +333,75 @@ def list_notifications(user: str, page: int = 1, page_size: int = 20, unread_onl
 			"creation",
 		],
 		order_by="creation desc",
-		start=(page - 1) * page_size,
-		page_length=page_size + 1,
+		start=offset,
+		page_length=eff_limit + 1,
 	)
+
+	has_more = len(rows) > eff_limit
+	page_rows = rows[:eff_limit]
+	lang = _caller_lang(user)
+	is_ar = lang == "ar"
+
+	enriched = []
+	for r in page_rows:
+		title = (r.get("title_ar") if is_ar else r.get("title_en")) or r.get("title_en") or r.get("title_ar") or ""
+		body = (r.get("body_ar") if is_ar else r.get("body_en")) or r.get("body_en") or r.get("body_ar") or ""
+		created_at = str(r.get("sent_at") or r.get("creation") or "")
+		read_at = str(r.get("read_at")) if r.get("read_at") else None
+		enriched.append(
+			{
+				**r,
+				"id": r.get("name"),
+				"event": r.get("event_key") or r.get("notification_type") or "system",
+				"title": title,
+				"body": body,
+				"ref_doctype": r.get("reference_doctype"),
+				"ref_name": r.get("reference_name"),
+				"created_at": created_at,
+				"is_read": bool(read_at),
+			}
+		)
+
+	next_cursor = str(offset + eff_limit) if has_more else None
+	unreads = unread_count(user)["count"]
 	return {
-		"items": rows[:page_size],
-		"page": page,
-		"page_size": page_size,
-		"has_more": len(rows) > page_size,
+		"items": enriched,
+		"next_cursor": next_cursor,
+		"unread_count": unreads,
+		"page": eff_page,
+		"page_size": eff_limit,
+		"has_more": has_more,
 	}
+
+
+def mark_read_bulk(user: str, ids: list[str] | str | None = None, mark_all: bool = False) -> dict:
+	"""Mark specified notifications or all unread notifications read and return remaining unread_count."""
+	if mark_all:
+		res = mark_all_read(user)
+		return {"updated": res["updated"], "unread_count": unread_count(user)["count"]}
+
+	parsed_ids: list[str] = []
+	if isinstance(ids, str):
+		raw = ids.strip()
+		if raw.startswith("["):
+			try:
+				parsed_ids = [str(x).strip() for x in json.loads(raw) if x]
+			except Exception:
+				parsed_ids = []
+		elif raw:
+			parsed_ids = [raw]
+	elif isinstance(ids, (list, tuple)):
+		parsed_ids = [str(x).strip() for x in ids if x]
+
+	updated = 0
+	for nid in parsed_ids:
+		try:
+			mark_read(user, nid)
+			updated += 1
+		except frappe.DoesNotExistError:
+			pass
+
+	return {"updated": updated, "unread_count": unread_count(user)["count"]}
 
 
 def mark_read(user: str, notification_name: str) -> dict:

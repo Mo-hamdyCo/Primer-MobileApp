@@ -516,4 +516,42 @@ def _reject(
 		photo_file=photo_file,
 		idempotency_key=idempotency_key,
 	)
+	if employee and reason_code in ("MOCK_LOCATION_REPORTED", "OUTSIDE_GEOFENCE"):
+		_maybe_emit_checkin_security_alert(employee)
 	return {"accepted": False, "code": reason_code, "details": details or {}}
+
+
+def _maybe_emit_checkin_security_alert(employee: str) -> None:
+	try:
+		if not frappe.db.table_exists("Mobile Checkin Attempt"):
+			return
+		today_str = now_datetime().strftime("%Y-%m-%d")
+		cnt = cint(
+			frappe.db.count(
+				"Mobile Checkin Attempt",
+				{
+					"employee": employee,
+					"result": "REJECTED",
+					"reason_code": ["in", ["MOCK_LOCATION_REPORTED", "OUTSIDE_GEOFENCE"]],
+					"attempted_at": [">=", f"{today_str} 00:00:00"],
+				},
+			)
+		)
+		if cnt < 3:
+			return
+		from primer_mobile.notifications.emitter import emit
+		from primer_mobile.notifications.scheduler import _get_hr_alert_users
+
+		hr_users = _get_hr_alert_users()
+		if not hr_users:
+			return
+		emp_name = frappe.db.get_value("Employee", employee, "employee_name") or employee
+		emit(
+			"checkin.security_alert",
+			hr_users,
+			doc={"doctype": "Employee", "name": employee, "employee_name": emp_name},
+			context={"employee_name": emp_name, "count": cnt, "state": today_str},
+			state=today_str,
+		)
+	except Exception:
+		frappe.log_error(title="Primers Mobile: checkin security alert failed")

@@ -32,55 +32,134 @@ def _require_admin(*, allow_hr: bool = False) -> None:
 def test_fcm_configuration() -> dict:
 	"""Validate that Firebase credentials can be parsed and authenticated."""
 	_require_admin()
+	from primer_mobile.notifications.fcm import validate_fcm_credentials
 
+	res = validate_fcm_credentials()
+	return {"ok": bool(res.get("ok")), "code": res.get("code"), "message": res.get("message")}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def fcm_health() -> dict:
+	"""Return live FCM health stats computed from Mobile Push Log (F10)."""
+	_require_admin(allow_hr=True)
+	from primer_mobile.notifications.dispatcher import is_fcm_config_blocked
+
+	since_24h = add_days(now_datetime(), -1)
 	settings = frappe.get_single("Primers Mobile Settings")
-	if not settings.firebase_project_id:
-		return {"ok": False, "message": _("Firebase Project ID is not configured in Primers Mobile Settings.")}
-
-	sa_json_raw = settings.get_password("firebase_service_account")
-	if not sa_json_raw:
-		return {"ok": False, "message": _("Firebase Service Account JSON is not configured.")}
-
+	proj = (getattr(settings, "firebase_project_id", None) or "").strip()
 	try:
-		sa_info = json.loads(sa_json_raw)
-	except (json.JSONDecodeError, TypeError):
-		return {"ok": False, "message": _("Firebase Service Account JSON is invalid or malformed JSON.")}
+		has_sa = bool(settings.get_password("firebase_service_account"))
+	except Exception:
+		has_sa = False
 
-	required_keys = {"type", "project_id", "private_key", "client_email"}
-	missing = required_keys - set(sa_info.keys())
-	if missing:
-		return {
-			"ok": False,
-			"message": _("Service Account JSON is missing required fields: {0}").format(", ".join(missing)),
-		}
+	sent_24h = 0
+	failed_24h = 0
+	skipped_24h = 0
+	last_success_at = None
+	last_error_code = None
+	last_error_at = None
 
-	try:
-		import google.auth.transport.requests
-		import google.oauth2.service_account
+	if frappe.db.table_exists("Mobile Push Log"):
+		sent_24h = cint(frappe.db.count("Mobile Push Log", {"status": "SENT", "creation": [">=", since_24h]}))
+		failed_24h = cint(frappe.db.count("Mobile Push Log", {"status": "FAILED", "creation": [">=", since_24h]}))
+		skipped_24h = cint(frappe.db.count("Mobile Push Log", {"status": "SKIPPED", "creation": [">=", since_24h]}))
 
-		scopes = ["https://www.googleapis.com/auth/firebase.messaging"]
-		credentials = google.oauth2.service_account.Credentials.from_service_account_info(sa_info, scopes=scopes)
-		auth_req = google.auth.transport.requests.Request()
-		credentials.refresh(auth_req)
-		return {
-			"ok": True,
-			"message": _("Firebase authentication successful. Project: {0}, Client Email: {1}").format(
-				sa_info.get("project_id"), sa_info.get("client_email")
-			),
-		}
-	except Exception as exc:
-		return {
-			"ok": False,
-			"message": _("Firebase authentication failed: {0}").format(str(exc)),
-		}
+		last_ok = frappe.get_all(
+			"Mobile Push Log",
+			filters={"status": "SENT"},
+			fields=["sent_at", "creation"],
+			order_by="sent_at desc, creation desc",
+			limit_page_length=1,
+		)
+		if last_ok:
+			last_success_at = str(last_ok[0].get("sent_at") or last_ok[0].get("creation") or "")
+
+		last_err = frappe.get_all(
+			"Mobile Push Log",
+			filters={"status": "FAILED"},
+			fields=["error_code", "creation"],
+			order_by="creation desc",
+			limit_page_length=1,
+		)
+		if last_err:
+			last_error_code = last_err[0].get("error_code")
+			last_error_at = str(last_err[0].get("creation") or "")
+
+	blocked = is_fcm_config_blocked()
+	return {
+		"ok": bool(proj and has_sa and not blocked),
+		"push_enabled": bool(cint(getattr(settings, "push_enabled", 0))),
+		"project_id": proj,
+		"service_account_configured": has_sa,
+		"config_blocked": blocked,
+		"last_success_at": last_success_at,
+		"last_error_code": last_error_code,
+		"last_error_at": last_error_at,
+		"sent_24h": sent_24h,
+		"failed_24h": failed_24h,
+		"skipped_24h": skipped_24h,
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def fcm_test(device_name: str | None = None, user: str | None = None, validate_only: int = 0) -> dict:
+	"""Validate FCM config/payload (validate_only=1) or send real test.push to device/user (F8)."""
+	_require_admin(allow_hr=True)
+	from primer_mobile.notifications.fcm import (
+		FCMError,
+		build_data_payload,
+		readable_fcm_error,
+		send_hybrid_message,
+		validate_fcm_credentials,
+	)
+
+	if cint(validate_only):
+		cred = validate_fcm_credentials()
+		if not cred.get("ok"):
+			return cred
+		# If a sample device token exists, also run FCM HTTP v1 validate_only=True against API
+		sample_dev = None
+		if device_name and frappe.db.exists("Mobile Device", device_name):
+			sample_dev = device_name
+		else:
+			devs = frappe.get_all(
+				"Mobile Device",
+				filters={"enabled": 1, "status": "ACTIVE", "fcm_token_hash": ["!=", ""]},
+				pluck="name",
+				limit_page_length=1,
+			)
+			sample_dev = devs[0] if devs else None
+		if sample_dev:
+			try:
+				tok = frappe.get_doc("Mobile Device", sample_dev).get_password("fcm_token")
+				if tok:
+					send_hybrid_message(
+						tok,
+						title="Validate",
+						body="Validate only check",
+						data=build_data_payload(nid="VALIDATE", event="test.push", cat="system", route="/notifications", ts=str(now_datetime())),
+						category_key="system",
+						ttl_seconds=60,
+						validate_only=True,
+						timeout=8,
+					)
+					cred["message"] = f"{cred['message']} Dry-run API validate_only succeeded."
+			except FCMError as exc:
+				if exc.code in ("UNREGISTERED", "INVALID_ARGUMENT_TOKEN"):
+					cred["message"] = f"{cred['message']} (Sample token on {sample_dev} was {exc.code}, auth itself passed)."
+				else:
+					return {"ok": False, "code": exc.code, "message": readable_fcm_error(exc.code, str(exc))}
+		return cred
+
+	return send_test_push(device_name=device_name, user=user)
 
 
 @frappe.whitelist(methods=["POST"])
 def send_test_push(device_name: str | None = None, user: str | None = None) -> dict:
-	"""Send an immediate test push notification to a device or all devices of a user."""
+	"""Send an immediate test push notification to a device or all active devices of a user."""
 	_require_admin(allow_hr=True)
 
-	from primer_mobile.notifications.builder import send_notification
+	from primer_mobile.notifications.emitter import emit
 
 	target_user = user
 	if not target_user and device_name:
@@ -89,29 +168,22 @@ def send_test_push(device_name: str | None = None, user: str | None = None) -> d
 	if not target_user:
 		frappe.throw(_("Target User or Device Name is required."), frappe.ValidationError)
 
-	notif_name = send_notification(
-		user=target_user,
-		category_key="system",
-		notification_type="test",
-		title_en="Test Push Notification",
-		title_ar="إشعار اختباري تجريبي",
-		body_en=f"This is a test notification from Desk sent at {frappe.utils.now()}.",
-		body_ar=f"هذا إشعار تجريبي من لوحة التحكم أُرسل في {frappe.utils.now()}.",
-		route="notifications",
+	res = emit(
+		"test.push",
+		target_user,
+		context={"timestamp": str(now_datetime())[:19]},
+		target_device=device_name,
 		enqueue=False,
+		inline_timeout=8,
 	)
-
-	logs = frappe.get_all(
-		"Mobile Push Log",
-		filters={"notification": notif_name},
-		fields=["name", "device", "status", "error_code", "provider_message_id"],
-	)
+	logs = res.get("push_results") or []
+	first_err = next((r.get("error_message") for r in logs if r.get("status") != "SENT" and r.get("error_message")), None)
 
 	return {
-		"ok": True,
-		"notification": notif_name,
+		"ok": any(r.get("status") == "SENT" for r in logs) or bool(res.get("notification_ids")),
+		"notification": (res.get("notification_ids") or [None])[0],
 		"logs": logs,
-		"message": _("Test notification dispatched to {0} device(s).").format(len(logs)),
+		"message": first_err or _("Test notification dispatched to {0} device(s).").format(len(logs)),
 	}
 
 
@@ -158,9 +230,22 @@ def force_relogin(device: str | None = None, user: str | None = None) -> dict:
 	else:
 		frappe.throw(_("Device or User is required."), frappe.ValidationError)
 
-	devices = frappe.get_all("Mobile Device", filters=filters, fields=["name", "access_token_hash"])
+	devices = frappe.get_all("Mobile Device", filters=filters, fields=["name", "user", "status", "access_token_hash"])
 	now = now_datetime()
 	for d in devices:
+		if d.get("status") == "ACTIVE" and d.get("user"):
+			try:
+				from primer_mobile.notifications.emitter import emit
+
+				emit(
+					"session.revoked_elsewhere",
+					d.user,
+					target_device=d.name,
+					enqueue=False,
+					inline_timeout=4,
+				)
+			except Exception:
+				frappe.log_error(title="Primers Mobile: force_relogin session push failed")
 		invalidate_token_cache(d.get("access_token_hash"))
 		frappe.db.set_value(
 			"Mobile Device",

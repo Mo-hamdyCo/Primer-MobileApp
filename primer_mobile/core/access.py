@@ -287,6 +287,21 @@ def get_user_roles_flags(user: str) -> dict[str, bool]:
 	}
 
 
+def _with_fresh_badges(user: str, payload: dict) -> dict:
+	"""Attach live unread count without altering cached config block."""
+	unreads = 0
+	try:
+		from primer_mobile.notifications.service import unread_count
+
+		unreads = cint(unread_count(user).get("count", 0))
+	except Exception:
+		unreads = 0
+	out = dict(payload)
+	out["unread_notifications"] = unreads
+	out["badges"] = {"unread_count": unreads}
+	return out
+
+
 def bootstrap(user: str) -> dict:
 	"""Construct the complete, authoritative Bootstrap payload for the client."""
 	settings = frappe.get_cached_doc("Primers Mobile Settings")
@@ -295,7 +310,7 @@ def bootstrap(user: str) -> dict:
 	try:
 		cached = frappe.cache.get_value(cache_key)
 		if isinstance(cached, dict) and "access_granted" in cached:
-			return cached
+			return _with_fresh_badges(user, cached)
 	except Exception:
 		pass
 
@@ -513,4 +528,4 @@ def bootstrap(user: str) -> dict:
 		frappe.cache.set_value(cache_key, result, expires_in_sec=300)
 	except Exception:
 		pass
-	return result
+	return _with_fresh_badges(user, result)

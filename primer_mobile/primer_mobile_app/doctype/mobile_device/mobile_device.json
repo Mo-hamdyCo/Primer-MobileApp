@@ -30,7 +30,9 @@
   "session_started_at",
   "last_refresh_at",
   "revoked_at",
-  "notification_prefs_json"
+  "notification_prefs_json",
+  "app_language",
+  "fcm_token_updated_at"
  ],
  "fields": [
   {
@@ -235,10 +237,24 @@
    "label": "Notification Prefs (JSON)",
    "options": "JSON",
    "read_only": 1
+  },
+  {
+   "fieldname": "app_language",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "App Language",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fcm_token_updated_at",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "FCM Token Updated At",
+   "read_only": 1
   }
  ],
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-06 17:25:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Device",

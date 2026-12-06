@@ -381,6 +381,12 @@ def after_install() -> None:
 	bootstrap()
 	create_default_configuration()
 	setup_custom_fields()
+	try:
+		from primer_mobile.patches.v1_7_notifications_catalog import seed_notifications_catalog
+
+		seed_notifications_catalog()
+	except Exception:
+		pass
 
 
 def after_migrate() -> None:
@@ -390,6 +396,12 @@ def after_migrate() -> None:
 		from primer_mobile.patches.v1_6_sync_workspace_and_doctypes import sync_workspace_and_routes
 
 		sync_workspace_and_routes()
+	except Exception:
+		pass
+	try:
+		from primer_mobile.patches.v1_7_notifications_catalog import seed_notifications_catalog
+
+		seed_notifications_catalog()
 	except Exception:
 		pass
 

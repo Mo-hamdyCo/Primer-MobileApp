@@ -7,6 +7,7 @@
   "user",
   "category",
   "notification_type",
+  "event_key",
   "column_break_notif",
   "title_ar",
   "title_en",
@@ -54,6 +55,15 @@
    "label": "Type",
    "options": "approval_requested\nleave_status_changed\nsalary_slip_submitted\nattendance_reminder\nattendance_alert\nannouncement\nsession_revoked\nconfig_changed\nsystem\ntest",
    "read_only": 1
+  },
+  {
+   "description": "مفتاح الحدث الموحد من كتالوج الإشعارات",
+   "fieldname": "event_key",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Event Key",
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "column_break_notif",
@@ -139,7 +149,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-06 17:25:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Notification",

@@ -66,6 +66,14 @@
   "log_successful_pushes",
   "push_concurrency",
   "categories",
+  "hr_alert_roles",
+  "reminder_checkin_minutes_before",
+  "reminder_checkout_minutes_after",
+  "digest_time",
+  "fcm_health_section",
+  "fcm_health_html",
+  "notification_events_section",
+  "notification_events",
   "tab_maps_branding",
   "help_maps_branding",
   "map_tile_url",
@@ -495,6 +503,56 @@
    "options": "Mobile Settings Category"
   },
   {
+   "default": "HR Manager",
+   "description": "الأدوار المستقبلة لتنبيهات الموارد البشرية (مفصولة بفاصلة)",
+   "fieldname": "hr_alert_roles",
+   "fieldtype": "Data",
+   "label": "HR Alert Roles"
+  },
+  {
+   "default": "15",
+   "description": "عدد الدقائق قبل بداية الوردية لإرسال تذكير الحضور",
+   "fieldname": "reminder_checkin_minutes_before",
+   "fieldtype": "Int",
+   "label": "Check-in Reminder (Minutes Before)"
+  },
+  {
+   "default": "30",
+   "description": "عدد الدقائق بعد نهاية الوردية لإرسال تنبيه نسيان الانصراف",
+   "fieldname": "reminder_checkout_minutes_after",
+   "fieldtype": "Int",
+   "label": "Missed Check-out Alert (Minutes After)"
+  },
+  {
+   "default": "09:00:00",
+   "description": "وقت إرسال الملخص اليومي للموافقات المعلقة",
+   "fieldname": "digest_time",
+   "fieldtype": "Time",
+   "label": "Approvals Digest Time"
+  },
+  {
+   "fieldname": "fcm_health_section",
+   "fieldtype": "Section Break",
+   "label": "FCM Health & Diagnostics"
+  },
+  {
+   "fieldname": "fcm_health_html",
+   "fieldtype": "HTML",
+   "label": "FCM Health"
+  },
+  {
+   "fieldname": "notification_events_section",
+   "fieldtype": "Section Break",
+   "label": "Notification Events Control"
+  },
+  {
+   "description": "التحكم في كل حدث إشعار: التفعيل، الإشعار المنبثق، وتعديل النصوص بالعربية والإنجليزية",
+   "fieldname": "notification_events",
+   "fieldtype": "Table",
+   "label": "Notification Events",
+   "options": "Mobile Notification Event"
+  },
+  {
    "fieldname": "tab_maps_branding",
    "fieldtype": "Tab Break",
    "label": "Maps & Branding"
@@ -670,7 +728,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-06 17:25:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Primers Mobile Settings",

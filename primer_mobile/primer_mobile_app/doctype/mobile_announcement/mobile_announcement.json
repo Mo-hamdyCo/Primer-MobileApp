@@ -1,0 +1,179 @@
+{
+ "actions": [],
+ "autoname": "naming_series:",
+ "creation": "2026-12-06 17:20:00.000000",
+ "description": "إنشاء وإرسال أو جدولة التعميمات والإشعارات الجماعية لمستخدمي التطبيق حسب الصلاحية أو الفرع أو القسم.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "help_intro",
+  "naming_series",
+  "title_ar",
+  "title_en",
+  "body_ar",
+  "body_en",
+  "section_audience",
+  "audience_type",
+  "audience_rows",
+  "route",
+  "send_at",
+  "section_status",
+  "status",
+  "recipients_count",
+  "column_break_st",
+  "pushed_count",
+  "sent_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "help_intro",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> إرسال تعميمات وإعلانات رسمية لجميع الموظفين أو لفئة محددة مع متابعة عدد المستلمين.<br><b>طريقة الاستخدام:</b> اكتب العنوان والنص بالعربية والإنجليزية، حدد الجمهور، ثم اضغط Preview أو Send Now. يصبح السجل للقراءة فقط بعد الإرسال.</div>"
+  },
+  {
+   "default": "MANC-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "MANC-.YYYY.-.#####"
+  },
+  {
+   "description": "عنوان التعميم بالعربية",
+   "fieldname": "title_ar",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Arabic Title",
+   "reqd": 1
+  },
+  {
+   "description": "عنوان التعميم بالإنجليزية",
+   "fieldname": "title_en",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "English Title",
+   "reqd": 1
+  },
+  {
+   "description": "نص التعميم بالعربية",
+   "fieldname": "body_ar",
+   "fieldtype": "Small Text",
+   "label": "Arabic Body",
+   "reqd": 1
+  },
+  {
+   "description": "نص التعميم بالإنجليزية",
+   "fieldname": "body_en",
+   "fieldtype": "Small Text",
+   "label": "English Body",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_audience",
+   "fieldtype": "Section Break",
+   "label": "Audience & Delivery"
+  },
+  {
+   "default": "Everyone",
+   "description": "الفئة المستهدفة لاستلام التعميم",
+   "fieldname": "audience_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Audience Type",
+   "options": "Everyone\nProfile\nBranch\nDepartment\nEmployee",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.audience_type != 'Everyone'",
+   "description": "تحديد العناصر المستهدفة حسب نوع الجمهور",
+   "fieldname": "audience_rows",
+   "fieldtype": "Table",
+   "label": "Audience Targets",
+   "options": "Mobile Announcement Audience"
+  },
+  {
+   "description": "مسار اختياري داخل التطبيق عند الضغط (مثل /home أو /notifications)",
+   "fieldname": "route",
+   "fieldtype": "Data",
+   "label": "Route (Optional)"
+  },
+  {
+   "description": "موعد إرسال مجدول اختياري (يُترك فارغاً للإرسال اليدوي الفوري)",
+   "fieldname": "send_at",
+   "fieldtype": "Datetime",
+   "label": "Schedule Send At"
+  },
+  {
+   "fieldname": "section_status",
+   "fieldtype": "Section Break",
+   "label": "Delivery Status"
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nScheduled\nSent",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "recipients_count",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Recipients Count",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_st",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "pushed_count",
+   "fieldtype": "Int",
+   "label": "Pushed Count",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sent_at",
+   "fieldtype": "Datetime",
+   "label": "Sent At",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-06 17:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Mobile Announcement",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "Mobile Admin",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -22,9 +22,9 @@ Required authenticated headers:
 
 ### 2. Core App & Device
 - `GET/POST app.get_config_version()` — `{config_version}`.
-- `GET/POST app.bootstrap()` — `{access_granted, config_version, server_timezone, currency, week_start, user, employee, profile, features, feature_availability, modules, menu, checkin_policy, locations, maps, ui, branding, firebase, support, notification_categories, notification_prefs, approval_sources, doc_configs}`. Error `NO_PROFILE` (HTTP 403) when user has no profile.
+- `GET/POST app.bootstrap()` — `{access_granted, config_version, server_timezone, currency, week_start, user, employee, profile, features, feature_availability, modules, menu, checkin_policy, locations, maps, ui, branding, firebase, support, notification_categories, notification_prefs, approval_sources, doc_configs, unread_notifications, badges: {unread_count}}`. Error `NO_PROFILE` (HTTP 403) when user has no profile.
 - `POST app.upload_file(purpose="checkin_photo")` — max 5 MB temporary upload.
-- `POST device.register_push_token(token)` / `POST device.unregister_push_token()`.
+- `POST device.register_push_token(token)` / `POST device.unregister_push_token()` / `POST device.send_test_push()` (inline 8s test push to calling device, rate-limited 3/min; returns `{notification_id, push_log_id, status, error_code, error_message}`).
 
 ### 3. HR & Attendance
 - `GET/POST hr.get_home()`, `hr.get_checkin_state()`, `hr.get_attendance(month=None)`, `hr.get_holidays(year=None)`.
@@ -34,7 +34,8 @@ Required authenticated headers:
 ### 4. Approvals, Modules & Notifications
 - `GET/POST approvals.list`, `approvals.get`, `POST approvals.action` (supports `Leave Application` and `Mobile Mission`, plus `doctype_target`/`docname`/`action` aliases).
 - `POST modules.get_kpis`, `GET/POST modules.list_docs`, `modules.get_doc` (omits unchecked `Check` fields and returns formatted `display_value` + `summary`), `modules.get_pdf(doc_key, name)`, `modules.run_report` (200-row cap, 10s timeout guard `REPORT_TOO_HEAVY`), `POST modules.search_items`, `modules.item_stock`. Supports `Mobile Doc Config` `view_type` `DocType | Report | Number Card`.
-- `GET notifications.get_prefs`, `POST notifications.update_prefs`, `POST notifications.list`, `mark_as_read`, `mark_all_read_endpoint`, `GET unread_count_endpoint`.
+- `GET notifications.get_prefs`, `POST notifications.update_prefs`, `GET/POST notifications.list(cursor=None, limit=30, category=None, unread_only=0, page=1, page_size=30)` -> `{items: [{id, event, category, title, body, route, ref_doctype, ref_name, created_at, read_at, ...}], next_cursor, unread_count, has_more}`, `POST notifications.mark_read(ids=None, all=0)` -> `{updated, unread_count}`, `mark_as_read`, `mark_all_read_endpoint`, `GET unread_count_endpoint`.
+- Hybrid FCM push payload: `notification: {title, body}` + `data: {v:"1", nid, event, cat, route, ref_dt, ref_dn, ts}` + `android: {priority, ttl, notification: {channel_id: "primers_<category>", tag, icon: "ic_notification", color, sound: "default"}}` (< 4096 bytes).
 
 ### 5. Missions
 - `GET/POST missions.list_missions(status=None, approval_status=None, scope="mine", page=1, page_size=20)` — returns assigned/requested `Mobile Mission` summary list (`{missions, page, page_size, has_more, pending_approval_count}`).
@@ -49,4 +50,4 @@ Required authenticated headers:
 - `POST missions.complete_mission(name, notes=None)` — completes mission (`Completed`).
 
 ### 6. Admin (Desk Only)
-- `admin.test_fcm_configuration`, `admin.send_test_push`, `admin.preview_bootstrap`, `admin.create_default_configuration`, `admin.force_relogin`, `admin.block_device`, `admin.unblock_device`, `admin.force_relogin_all`, `admin.get_health`.
+- `admin.test_fcm_configuration`, `admin.fcm_health`, `admin.fcm_test`, `admin.send_test_push`, `admin.preview_bootstrap`, `admin.create_default_configuration`, `admin.force_relogin`, `admin.block_device`, `admin.unblock_device`, `admin.force_relogin_all`, `admin.get_health`.

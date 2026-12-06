@@ -16,6 +16,7 @@ from primer_mobile.notifications.service import (
 	list_preferences,
 	mark_all_read,
 	mark_read,
+	mark_read_bulk,
 	set_preference,
 	unread_count,
 	update_notification_prefs,
@@ -109,29 +110,33 @@ def preferences() -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-@frappe.whitelist(methods=["POST"])
-def list(page: int = 1, page_size: int = 20, unread_only: int = 0) -> dict:
-	"""Return a paginated notification inbox for the authenticated user.
-
-	Request body: { "page": 1, "page_size": 20, "unread_only": 0 }
-
-	Response:
-	{
-	  "items": [ { "name", "category", "title_ar", "title_en", "body_ar",
-	               "body_en", "notification_type", "reference_doctype",
-	               "reference_name", "route", "read_at", "sent_at" }, ... ],
-	  "page": 1,
-	  "page_size": 20,
-	  "has_more": false
-	}
-	"""
+@frappe.whitelist(methods=["GET", "POST"])
+def list(
+	cursor: str | None = None,
+	limit: int | None = None,
+	category: str | None = None,
+	unread_only: int = 0,
+	page: int = 1,
+	page_size: int = 30,
+) -> dict:
+	"""Return cursor/page paginated notification inbox for the authenticated user."""
 	require_mobile_session()
 	return list_notifications(
 		frappe.session.user,
 		page=cint(page),
 		page_size=cint(page_size),
 		unread_only=bool(cint(unread_only)),
+		cursor=cursor,
+		limit=cint(limit) if limit is not None else None,
+		category=category,
 	)
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_read(ids=None, all: int = 0) -> dict:
+	"""Mark specified notification IDs or all unread notifications as read."""
+	require_mobile_session()
+	return mark_read_bulk(frappe.session.user, ids=ids, mark_all=bool(cint(all)))
 
 
 @frappe.whitelist(methods=["POST"])

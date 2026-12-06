@@ -19,7 +19,9 @@
   "bypass_quiet_hours",
   "column_break_del",
   "action_set",
-  "description"
+  "description",
+  "description_en",
+  "description_ar"
  ],
  "fields": [
   {
@@ -130,10 +132,22 @@
    "fieldname": "description",
    "fieldtype": "Small Text",
    "label": "Description"
+  },
+  {
+   "description": "وصف مختصر للتصنيف بالإنجليزية",
+   "fieldname": "description_en",
+   "fieldtype": "Small Text",
+   "label": "Description (EN)"
+  },
+  {
+   "description": "وصف مختصر للتصنيف بالعربية",
+   "fieldname": "description_ar",
+   "fieldtype": "Small Text",
+   "label": "Description (AR)"
   }
  ],
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-06 17:25:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Notification Category",

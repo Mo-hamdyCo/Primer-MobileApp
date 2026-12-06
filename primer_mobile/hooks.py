@@ -151,13 +151,20 @@ after_migrate = "primer_mobile.install.after_migrate"
 
 scheduler_events = {
 	"cron": {
-		"*/15 * * * *": ["primer_mobile.tasks.purge.retry_failed_pushes"]
+		"*/5 * * * *": ["primer_mobile.notifications.scheduler.run_five_minute_jobs"],
+		"*/15 * * * *": ["primer_mobile.tasks.purge.retry_failed_pushes"],
 	},
 	"hourly": ["primer_mobile.tasks.purge.expire_mobile_sessions"],
-	"daily": ["primer_mobile.tasks.purge.purge_expired_mobile_data"],
+	"daily": [
+		"primer_mobile.tasks.purge.purge_expired_mobile_data",
+		"primer_mobile.notifications.scheduler.run_daily_jobs",
+	],
 }
 
 doc_events = {
+	"*": {
+		"on_update": "primer_mobile.notifications.handlers.on_any_doc_workflow_change",
+	},
 	"Primers Mobile Settings": {"on_update": "primer_mobile.core.config.bump_version"},
 	"Mobile Feature": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
 	"Mobile Access Profile": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
@@ -165,7 +172,38 @@ doc_events = {
 	"Mobile Notification Category": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
 	"Mobile Doc Config": {"on_update": "primer_mobile.core.config.bump_version", "on_trash": "primer_mobile.core.config.bump_version"},
 	"PWA Notification": {"after_insert": "primer_mobile.notifications.handlers.on_pwa_notification_created"},
+	"Notification Log": {"after_insert": "primer_mobile.notifications.handlers.on_notification_log_created"},
+	"Workflow Action": {"after_insert": "primer_mobile.notifications.handlers.on_workflow_action_created"},
+	"Leave Application": {
+		"after_insert": "primer_mobile.notifications.handlers.on_leave_application_event",
+		"on_update": "primer_mobile.notifications.handlers.on_leave_application_event",
+		"on_submit": "primer_mobile.notifications.handlers.on_leave_application_event",
+		"on_cancel": "primer_mobile.notifications.handlers.on_leave_application_event",
+	},
 	"Salary Slip": {"on_submit": "primer_mobile.notifications.handlers.on_salary_slip_submitted"},
+	"Attendance Request": {
+		"after_insert": "primer_mobile.notifications.handlers.on_attendance_request_event",
+		"on_update": "primer_mobile.notifications.handlers.on_attendance_request_event",
+		"on_submit": "primer_mobile.notifications.handlers.on_attendance_request_event",
+		"on_cancel": "primer_mobile.notifications.handlers.on_attendance_request_event",
+	},
+	"Expense Claim": {
+		"after_insert": "primer_mobile.notifications.handlers.on_expense_claim_event",
+		"on_update": "primer_mobile.notifications.handlers.on_expense_claim_event",
+		"on_submit": "primer_mobile.notifications.handlers.on_expense_claim_event",
+		"on_cancel": "primer_mobile.notifications.handlers.on_expense_claim_event",
+	},
+	"Shift Assignment": {
+		"after_insert": "primer_mobile.notifications.handlers.on_shift_assignment_event",
+		"on_update": "primer_mobile.notifications.handlers.on_shift_assignment_event",
+	},
+	"Leave Allocation": {
+		"on_submit": "primer_mobile.notifications.handlers.on_leave_allocation_submitted",
+	},
+	"Mobile Mission": {
+		"after_insert": "primer_mobile.notifications.handlers.on_mobile_mission_event",
+		"on_update": "primer_mobile.notifications.handlers.on_mobile_mission_event",
+	},
 }
 
 # Testing
