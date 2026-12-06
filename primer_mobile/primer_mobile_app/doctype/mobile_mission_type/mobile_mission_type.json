@@ -92,5 +92,7 @@
  ],
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "description": "تصنيفات وأنواع المأموريات (مثل توصيل، صيانة، زيارة عميل) وإعدادات السماح بالحضور الخارجي.",
+ "naming_rule": "By fieldname"
 }

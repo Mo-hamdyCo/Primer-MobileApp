@@ -557,7 +557,11 @@ class TestUnitRegressionV3(unittest.TestCase):
 				else (
 					[frappe._dict(feature_key="hr_checkin", route_key="hr_checkin", release_state="AVAILABLE", always_allowed=1)]
 					if dt == "Mobile Feature"
-					else []
+					else (
+						[{"name": "EMP-1", "employee_name": "Ali", "branch": "Cairo", "department": "Ops", "company": "Primers", "status": "Active"}]
+						if dt == "Employee"
+						else []
+					)
 				)
 			)
 		)
@@ -699,7 +703,11 @@ class TestUnitRegressionV3(unittest.TestCase):
 				else (
 					[frappe._dict(feature_key="hr_checkin", route_key="hr_checkin", release_state="AVAILABLE", always_allowed=1)]
 					if dt == "Mobile Feature"
-					else []
+					else (
+						[{"name": "EMP-1", "employee_name": "Ali", "branch": "Cairo", "department": "Ops", "company": "Primers", "status": "Active"}]
+						if dt == "Employee"
+						else []
+					)
 				)
 			)
 		)
@@ -725,3 +733,205 @@ class TestUnitRegressionV3(unittest.TestCase):
 			frappe.get_cached_doc = orig_get_cached
 			frappe.get_doc = orig_get_doc
 			frappe.db.has_column = orig_has_col
+
+	def test_all_doctypes_have_arabic_descriptions_and_workspace_card_breaks(self):
+		import glob
+		import json
+		import os
+
+		app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+		dt_paths = sorted(glob.glob(os.path.join(app_dir, "primer_mobile_app", "doctype", "*", "*.json")))
+		self.assertGreaterEqual(len(dt_paths), 30)
+		for p in dt_paths:
+			with open(p, encoding="utf-8") as f:
+				data = json.load(f)
+			self.assertTrue(data.get("description"), f"Missing description on DocType {data.get('name')}")
+			if not data.get("istable") and not data.get("issingle"):
+				self.assertTrue(data.get("autoname"), f"Missing autoname on {data.get('name')}")
+
+		ws_path = os.path.join(app_dir, "primer_mobile_app", "workspace", "primers_mobile", "primers_mobile.json")
+		with open(ws_path, encoding="utf-8") as f:
+			ws = json.load(f)
+		card_names_in_content = {
+			block["data"]["card_name"]
+			for block in json.loads(ws["content"])
+			if block.get("type") == "card"
+		}
+		card_breaks = [lnk for lnk in ws["links"] if lnk.get("type") == "Card Break"]
+		self.assertGreaterEqual(len(card_breaks), 5)
+		self.assertEqual({cb["label"] for cb in card_breaks}, card_names_in_content)
+
+	def test_missions_no_false_403_and_dual_workflow_lock(self):
+		frappe = sys.modules["frappe"]
+		missions_mod = importlib.import_module("primer_mobile.api.v1.missions")
+		mm_cls = importlib.import_module("primer_mobile.primer_mobile_app.doctype.mobile_mission.mobile_mission").MobileMission
+
+		orig_get_cached = frappe.get_cached_doc
+		orig_get_all = frappe.get_all
+		orig_get_doc = frappe.get_doc
+		orig_exists = frappe.db.exists
+		orig_get_value = frappe.db.get_value
+		orig_roles = frappe.get_roles
+		orig_user = frappe.session.user
+
+		# Case 1: missions_enabled=None on legacy settings row must NOT throw 403
+		frappe.get_cached_doc = lambda dt, name=None: frappe._dict(enabled=1, missions_enabled=None)
+		frappe.local.mobile_session = frappe._dict(user="emp@example.com", device="DEV-1")
+		missions_mod._require_missions_enabled()
+
+		# Case 2: Employee creates Pending Approval mission request -> edits -> manager approves -> edit blocked (403)
+		store: dict[str, object] = {}
+		frappe.session.user = "emp@example.com"
+		frappe.get_roles = lambda u=None: ["Employee"]
+		frappe.get_all = lambda dt, **kw: (
+			[{"name": "EMP-1", "employee_name": "Ali", "branch": "Cairo", "department": "Ops", "company": "Primers", "status": "Active"}]
+			if (dt == "Employee" and kw.get("filters", {}).get("user_id") == "emp@example.com")
+			else (
+				[{"name": "EMP-MGR", "employee_name": "Manager", "status": "Active"}]
+				if (dt == "Employee" and kw.get("filters", {}).get("user_id") == "mgr@example.com")
+				else []
+			)
+		)
+		frappe.db.get_value = lambda dt, name=None, fieldname=None, **kw: (
+			{"leave_approver": "mgr@example.com", "reports_to": None}
+			if dt == "Employee"
+			else None
+		)
+		frappe.db.exists = lambda dt, name=None: dt == "Mobile Mission" and name in store
+
+		def _fake_get_doc(dt, name=None):
+			if isinstance(dt, dict):
+				d = mm_cls()
+				for k, v in dt.items():
+					setattr(d, k, v)
+				d.name = "MM-2026-00009"
+				d.is_new = lambda: False
+				d.flags = frappe._dict()
+				d.insert = lambda **ikw: store.__setitem__(d.name, d) or d
+				d.save = lambda **skw: d.validate()
+				return d
+			if dt == "Mobile Mission" and isinstance(name, str) and name in store:
+				return store[name]
+			return orig_get_doc(dt, name)
+
+		frappe.get_doc = _fake_get_doc
+		try:
+			res = missions_mod.create_mission_request(
+				title="زيارة عميل المعادي",
+				mission_date="2026-12-06",
+				from_time="10:00",
+				to_time="13:00",
+				notes="تسليم عرض السعر",
+				expenses=[{"expense_type": "Fuel", "amount": 150}],
+			)
+			self.assertTrue(res["ok"])
+			m = res["mission"]
+			self.assertEqual(m["request_source"], "Employee Request")
+			self.assertEqual(m["approval_status"], "Pending Approval")
+			self.assertEqual(m["approver"], "mgr@example.com")
+			self.assertTrue(m["can_edit"])
+
+			# Edit allowed while pending
+			upd = missions_mod.update_mission_request("MM-2026-00009", title="زيارة عميل المعادي - معدّل", to_time="14:00")
+			self.assertEqual(upd["mission"]["title"], "زيارة عميل المعادي - معدّل")
+
+			# Manager approves -> mission becomes Approved & Locked for employee
+			frappe.session.user = "mgr@example.com"
+			app_res = missions_mod.approve_mission("MM-2026-00009")
+			self.assertEqual(app_res["mission"]["approval_status"], "Approved")
+			self.assertTrue(app_res["mission"]["is_locked_for_employee"])
+
+			# Employee cannot edit after approval
+			frappe.session.user = "emp@example.com"
+			with self.assertRaises(frappe.PermissionError):
+				missions_mod.update_mission_request("MM-2026-00009", title="محاولة تعديل")
+		finally:
+			frappe.get_cached_doc = orig_get_cached
+			frappe.get_all = orig_get_all
+			frappe.get_doc = orig_get_doc
+			frappe.db.exists = orig_exists
+			frappe.db.get_value = orig_get_value
+			frappe.get_roles = orig_roles
+			frappe.session.user = orig_user
+
+	def test_modules_get_doc_checkbox_yes_and_omit_unchecked(self):
+		frappe = sys.modules["frappe"]
+		modules_mod = importlib.import_module("primer_mobile.api.v1.modules")
+		orig_exists = frappe.db.exists
+		orig_get_doc = frappe.get_doc
+		orig_get_cached = frappe.get_cached_doc
+		orig_get_value = frappe.db.get_value
+		orig_get_all = frappe.get_all
+		orig_has_perm = frappe.has_permission
+		orig_get_meta = frappe.get_meta
+		orig_roles = frappe.get_roles
+
+		frappe.local.mobile_session = frappe._dict(user="emp@example.com", device="DEV-1")
+		frappe.local.lang = "ar"
+		frappe.get_roles = lambda: ["Sales User"]
+		frappe.has_permission = lambda *a, **kw: True
+		frappe.db.exists = lambda *a, **kw: True
+		frappe.db.get_value = lambda dt, flt, fn=None, **kw: 1 if dt == "User" else None
+		profile_data = {"name": "Standard", "enabled": 1, "priority": 1, "features": []}
+		profile_doc = frappe._dict(**profile_data, as_dict=lambda: profile_data)
+		frappe.get_cached_doc = lambda dt, name=None: profile_doc if dt == "Mobile Access Profile" else frappe._dict(enabled=1)
+		frappe.get_all = lambda dt, **kw: (
+			[frappe._dict(name="Standard", enabled=1, priority=1, assignments=[])]
+			if dt == "Mobile Access Profile"
+			else [frappe._dict(parent="Standard", applies_to="Everyone", target="", idx=1)]
+		)
+		frappe.get_meta = lambda dt: frappe._dict(
+			fields=[
+				frappe._dict(fieldname="customer_name", label="Customer", fieldtype="Data", hidden=0, permlevel=0),
+				frappe._dict(fieldname="is_pos", label="Include POS", fieldtype="Check", hidden=0, permlevel=0),
+				frappe._dict(fieldname="is_return", label="Is Return", fieldtype="Check", hidden=0, permlevel=0),
+				frappe._dict(fieldname="terms", label="Terms", fieldtype="Text Editor", hidden=0, permlevel=0),
+			]
+		)
+
+		sample_doc = frappe._dict(
+			name="SINV-001",
+			customer_name="شركة النور",
+			is_pos=1,
+			is_return=0,
+			status="Paid",
+			grand_total=1500.0,
+			currency="EGP",
+			terms="<p>الدفع <b>فوراً</b></p>",
+			has_permission=lambda *a, **kw: True,
+			get_permlevel_access=lambda *a, **kw: [0],
+		)
+		cfg_doc = frappe._dict(
+			name="sales_invoice",
+			config_key="sales_invoice",
+			view_type="DocType",
+			target_doctype="Sales Invoice",
+			enabled=1,
+			release_state="AVAILABLE",
+			required_feature=None,
+			title_field="customer_name",
+			status_field="status",
+			amount_field="grand_total",
+			detail_fields=None,
+			doc_fields=[],
+		)
+		frappe.get_doc = lambda dt, name=None: cfg_doc if dt == "Mobile Doc Config" else sample_doc
+		try:
+			out = modules_mod.get_doc(doc_key="sales_invoice", name="SINV-001")
+			fnames = [f["fieldname"] for f in out["fields"]]
+			self.assertIn("is_pos", fnames)
+			self.assertNotIn("is_return", fnames)
+			pos_field = next(f for f in out["fields"] if f["fieldname"] == "is_pos")
+			self.assertEqual(pos_field["display_value"], "نعم")
+			terms_field = next(f for f in out["fields"] if f["fieldname"] == "terms")
+			self.assertEqual(terms_field["display_value"], "الدفع فوراً")
+			self.assertEqual(out["summary"]["title"], "شركة النور")
+		finally:
+			frappe.db.exists = orig_exists
+			frappe.get_doc = orig_get_doc
+			frappe.get_cached_doc = orig_get_cached
+			frappe.db.get_value = orig_get_value
+			frappe.get_all = orig_get_all
+			frappe.has_permission = orig_has_perm
+			frappe.get_meta = orig_get_meta
+			frappe.get_roles = orig_roles

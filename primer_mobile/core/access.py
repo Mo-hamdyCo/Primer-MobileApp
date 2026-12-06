@@ -26,7 +26,7 @@ MATCH_WEIGHT = {
 
 def get_employee(user: str) -> dict | None:
 	"""Fetch the active Employee linked to this user, if any."""
-	rows = frappe.get_list(
+	rows = frappe.get_all(
 		"Employee",
 		filters={"user_id": user, "status": "Active"},
 		fields=[

@@ -36,5 +36,6 @@
  "permissions": [],
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "description": "تفعيل أو إيقاف فئة إشعارات محددة لمستخدم معيّن."
 }

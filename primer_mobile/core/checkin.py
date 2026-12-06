@@ -138,6 +138,7 @@ def checkin(
 			m_doc = frappe.get_doc("Mobile Mission", mission)
 			if (
 				m_doc.employee != emp_name
+				or (getattr(m_doc, "approval_status", None) or "Approved") != "Approved"
 				or m_doc.status not in ("Planned", "In Progress")
 				or not cint(getattr(m_doc, "allow_outdoor_checkin", 1))
 			):

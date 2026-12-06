@@ -9,7 +9,9 @@ SECURITY REQUIREMENT:
 from __future__ import annotations
 
 import base64
+import html
 import json
+import re
 import time
 import frappe
 from frappe import _
@@ -18,6 +20,24 @@ from frappe.utils import cint, flt
 from primer_mobile.core.access import profile_features, resolve_profile
 from primer_mobile.core.mobile_api import require_mobile_session
 from primer_mobile.primer_mobile_app.doctype.mobile_doc_config.mobile_doc_config import is_sensitive_fieldname
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+
+
+def _clean_text(val: str) -> str:
+	stripped = _HTML_TAG_RE.sub(" ", html.unescape(val))
+	return _WS_RE.sub(" ", stripped).strip()
+
+
+def _format_field_display(fieldtype: str | None, val, lang: str = "ar"):
+	if fieldtype == "Check":
+		return ("نعم" if lang == "ar" else "Yes") if cint(val) else None
+	if isinstance(val, str) and ("<" in val and ">" in val):
+		return _clean_text(val)
+	if fieldtype == "Percent" and val is not None:
+		return f"{flt(val):g}%"
+	return val
 
 _STANDARD_FIELDS = {"name", "owner", "creation", "modified", "modified_by", "docstatus", "idx"}
 _EXCLUDED_FIELDTYPES = {
@@ -383,10 +403,18 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 					if cdf.fieldtype not in _EXCLUDED_FIELDTYPES and cdf.fieldtype != "Table" and not cint(cdf.hidden)
 				][:5]
 
-			formatted_child_rows = [
-				{c["fieldname"]: row.get(c["fieldname"]) for c in child_cols}
-				for row in child_rows[:50]
-			]
+			formatted_child_rows = []
+			for row in child_rows[:50]:
+				formatted_row = {}
+				for c in child_cols:
+					c_fn = c["fieldname"]
+					c_ft = c.get("fieldtype")
+					raw_c = row.get(c_fn)
+					if c_ft == "Check":
+						formatted_row[c_fn] = _format_field_display("Check", raw_c, frappe.local.lang or "ar")
+					else:
+						formatted_row[c_fn] = _format_field_display(c_ft, raw_c, frappe.local.lang or "ar")
+				formatted_child_rows.append(formatted_row)
 			safe_tables.append(
 				{
 					"fieldname": df.fieldname,
@@ -396,8 +424,12 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 				}
 			)
 		else:
+			if df.fieldtype == "Check" and not cint(val):
+				continue
 			if val in (None, "") and not configured_detail_fields:
 				continue
+			lang_code = getattr(frappe.local, "lang", None) or "ar"
+			display_val = _format_field_display(df.fieldtype, val, lang_code)
 			safe_values[df.fieldname] = val
 			if len(safe_fields) < 40 or configured_detail_fields:
 				safe_fields.append(
@@ -406,8 +438,14 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 						"label": _(df.label or df.fieldname),
 						"fieldtype": df.fieldtype,
 						"value": val,
+						"display_value": display_val,
 					}
 				)
+
+	summary_title = doc.get(cfg.title_field or "name") or doc.name
+	summary_subtitle = doc.get(cfg.subtitle_field) if getattr(cfg, "subtitle_field", None) else None
+	summary_status = doc.get(cfg.status_field) if getattr(cfg, "status_field", None) else doc.get("status")
+	summary_amount = doc.get(cfg.amount_field) if getattr(cfg, "amount_field", None) else None
 
 	return {
 		"config_key": cfg.config_key,
@@ -419,6 +457,13 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 			"subtitle_field": cfg.subtitle_field,
 			"status_field": cfg.status_field,
 			"amount_field": cfg.amount_field,
+		},
+		"summary": {
+			"title": summary_title,
+			"subtitle": summary_subtitle,
+			"status": summary_status,
+			"amount": summary_amount,
+			"currency": doc.get("currency"),
 		},
 		"name": doc.name,
 		"fields": safe_fields,

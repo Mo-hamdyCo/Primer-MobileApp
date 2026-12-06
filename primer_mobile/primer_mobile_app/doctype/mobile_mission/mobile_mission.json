@@ -2,18 +2,30 @@
  "actions": [],
  "autoname": "naming_series:",
  "creation": "2026-12-05 18:30:00.000000",
+ "description": "سجل المأموريات الميدانية (المعينة إدارياً أو المطلوبة من الموظف) مع نقاط الزيارة، الساعات، الاعتماد، والمصاريف.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "naming_series",
   "title",
   "mission_type",
+  "request_source",
   "status",
   "column_break_mm",
   "employee",
   "employee_name",
   "mission_date",
+  "from_time",
+  "to_time",
   "allow_outdoor_checkin",
+  "section_approval",
+  "approval_status",
+  "approver",
+  "is_locked_for_employee",
+  "column_break_app",
+  "approved_by",
+  "approved_at",
+  "rejection_reason",
   "section_timestamps",
   "started_at",
   "completed_at",
@@ -46,6 +58,14 @@
    "in_list_view": 1,
    "label": "Mission Type",
    "options": "Mobile Mission Type"
+  },
+  {
+   "default": "Admin Assigned",
+   "fieldname": "request_source",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Request Source",
+   "options": "Admin Assigned\nEmployee Request"
   },
   {
    "default": "Planned",
@@ -85,10 +105,73 @@
    "reqd": 1
   },
   {
+   "description": "ساعة بداية المأمورية",
+   "fieldname": "from_time",
+   "fieldtype": "Time",
+   "label": "From Time"
+  },
+  {
+   "description": "ساعة انتهاء المأمورية",
+   "fieldname": "to_time",
+   "fieldtype": "Time",
+   "label": "To Time"
+  },
+  {
    "default": "1",
    "fieldname": "allow_outdoor_checkin",
    "fieldtype": "Check",
    "label": "Allow Outdoor Check-in"
+  },
+  {
+   "fieldname": "section_approval",
+   "fieldtype": "Section Break",
+   "label": "Approval & Lock"
+  },
+  {
+   "default": "Approved",
+   "fieldname": "approval_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Approval Status",
+   "options": "Approved\nPending Approval\nRejected"
+  },
+  {
+   "fieldname": "approver",
+   "fieldtype": "Link",
+   "label": "Approver",
+   "options": "User",
+   "search_index": 1
+  },
+  {
+   "default": "0",
+   "description": "يُقفل تلقائياً بعد الاعتماد لمنع الموظف من تعديل تفاصيل الطلب",
+   "fieldname": "is_locked_for_employee",
+   "fieldtype": "Check",
+   "label": "Locked After Approval",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_app",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_at",
+   "fieldtype": "Datetime",
+   "label": "Approved At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rejection_reason",
+   "fieldtype": "Small Text",
+   "label": "Rejection Reason",
+   "read_only": 1
   },
   {
    "collapsible": 1,
@@ -144,10 +227,11 @@
   }
  ],
  "links": [],
- "modified": "2026-12-05 18:30:00.000000",
+ "modified": "2026-12-06 13:20:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Mission",
+ "naming_rule": "By \"Naming Series\" field",
  "owner": "Administrator",
  "permissions": [
   {
@@ -172,13 +256,22 @@
    "write": 1
   },
   {
+   "create": 1,
    "read": 1,
    "role": "Employee",
    "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "All",
+   "write": 1
   }
  ],
- "search_fields": "title,employee,employee_name,status",
+ "search_fields": "title,employee,employee_name,status,approval_status",
+ "show_title_field_in_link": 1,
  "sort_field": "mission_date",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "title_field": "title"
 }

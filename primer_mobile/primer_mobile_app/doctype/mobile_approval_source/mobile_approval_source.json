@@ -1,7 +1,7 @@
 {
  "actions": [],
  "autoname": "field:doctype_target",
- "description": "DEPRECATED (Read-Only): Replaced by Approvals tab on Mobile Doc Config.",
+ "description": "تحديد المستندات التي تظهر في شاشة الموافقات للمديرين على الهاتف وطريقة اعتمادها.",
  "doctype": "DocType",
  "in_create": 1,
  "read_only": 1,
@@ -156,5 +156,6 @@
  "search_fields": "doctype_target,label_en,label_ar",
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "naming_rule": "By fieldname"
 }

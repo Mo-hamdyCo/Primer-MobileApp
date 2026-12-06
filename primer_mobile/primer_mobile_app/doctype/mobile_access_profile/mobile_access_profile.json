@@ -347,5 +347,7 @@
  "search_fields": "profile_name,checkin_mode",
  "sort_field": "priority",
  "sort_order": "ASC",
- "states": []
+ "states": [],
+ "description": "ملفات الصلاحيات التي تحدد من يحق له استخدام التطبيق، وما الميزات وشاشات العرض المتاحة له، وقواعد البصمة.",
+ "naming_rule": "By fieldname"
 }

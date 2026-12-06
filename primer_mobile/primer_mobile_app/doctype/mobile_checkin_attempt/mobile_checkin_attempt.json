@@ -1,6 +1,6 @@
 {
  "actions": [],
- "description": "DEPRECATED (Read-Only): Replaced by Mobile Log.",
+ "description": "سجل تاريخي قديم لمحاولات البصمة (للقراءة فقط — تم نقله إلى Mobile Log).",
  "doctype": "DocType",
  "in_create": 1,
  "read_only": 1,
@@ -191,10 +191,11 @@
    "role": "HR Manager"
   }
  ],
- "read_only": 1,
  "search_fields": "employee,user,result,reason_code",
  "sort_field": "attempted_at",
  "sort_order": "DESC",
  "states": [],
- "track_changes": 0
+ "track_changes": 0,
+ "autoname": "format:MCHK-{YYYY}-{######}",
+ "naming_rule": "Expression"
 }

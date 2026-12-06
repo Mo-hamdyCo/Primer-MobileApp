@@ -118,5 +118,7 @@
  "search_fields": "user",
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "description": "تفضيلات الإشعارات وساعات الهدوء المخصصة لكل مستخدم على الهاتف.",
+ "naming_rule": "By fieldname"
 }

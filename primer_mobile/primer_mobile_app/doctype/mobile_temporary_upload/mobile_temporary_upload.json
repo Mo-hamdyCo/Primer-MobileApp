@@ -132,5 +132,8 @@
  "sort_field": "uploaded_at",
  "sort_order": "DESC",
  "states": [],
- "track_changes": 0
+ "track_changes": 0,
+ "description": "ملفات مؤقتة (صور السيلفي أو المهام) مرفوعة من الجوال لحين ربطها بالمستند الرسمي.",
+ "autoname": "format:MUP-{YYYY}-{######}",
+ "naming_rule": "Expression"
 }

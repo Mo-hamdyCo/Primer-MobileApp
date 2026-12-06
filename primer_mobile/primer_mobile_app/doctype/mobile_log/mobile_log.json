@@ -1,6 +1,6 @@
 {
  "actions": [],
- "autoname": "hash",
+ "autoname": "format:MLOG-{YYYY}-{######}",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -199,5 +199,7 @@
  "read_only": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "description": "السجل الموحد لمحاولات تسجيل الحضور وإرسال الإشعارات لمتابعة الأخطاء والتدقيق بسهولة.",
+ "naming_rule": "Expression"
 }

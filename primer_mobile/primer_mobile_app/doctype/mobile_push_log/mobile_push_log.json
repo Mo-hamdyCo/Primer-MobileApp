@@ -1,6 +1,6 @@
 {
  "actions": [],
- "description": "DEPRECATED (Read-Only): Replaced by Mobile Log.",
+ "description": "سجل تاريخي قديم لإرسال الإشعارات (للقراءة فقط — تم نقله إلى Mobile Log).",
  "doctype": "DocType",
  "in_create": 1,
  "read_only": 1,
@@ -173,10 +173,11 @@
    "role": "HR Manager"
   }
  ],
- "read_only": 1,
  "search_fields": "user,status,error_code",
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "track_changes": 0
+ "track_changes": 0,
+ "autoname": "format:MPUSH-{YYYY}-{######}",
+ "naming_rule": "Expression"
 }

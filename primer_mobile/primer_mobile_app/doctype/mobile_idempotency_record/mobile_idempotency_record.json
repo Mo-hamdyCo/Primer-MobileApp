@@ -113,5 +113,8 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "track_changes": 0
+ "track_changes": 0,
+ "description": "سجل داخلي لمنع تكرار تنفيذ الطلبات الشبكية المكررة من الهاتف.",
+ "autoname": "format:MIDEM-{YYYY}-{######}",
+ "naming_rule": "Expression"
 }

@@ -60,5 +60,6 @@
  "permissions": [],
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "description": "تحديد وترتيب الحقول الظاهرة في شاشة تفاصيل المستند على الهاتف وربطها بمواضع العرض."
 }

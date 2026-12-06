@@ -396,5 +396,7 @@
  "search_fields": "config_key,label_en,label_ar,target_doctype,target_report,module_key",
  "sort_field": "sort_order",
  "sort_order": "ASC",
- "states": []
+ "states": [],
+ "description": "إعدادات عرض أي مستند أو تقرير أو بطاقة رقمية من النظام على شاشة الهاتف بصلاحيات القراءة فقط.",
+ "naming_rule": "By fieldname"
 }

@@ -209,5 +209,10 @@
  "search_fields": "location_name,address,coordinates_text",
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "description": "مواقع العمل ونطاقات الحضور الجغرافي (Geofence) المسموح للموظفين بتسجيل الحضور والانصراف بداخلها.",
+ "autoname": "format:LOC-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "location_name",
+ "show_title_field_in_link": 1
 }

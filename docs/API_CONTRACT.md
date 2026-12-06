@@ -32,14 +32,17 @@ Required authenticated headers:
 - Leave & Payslips: `hr.get_leave_balance`, `hr.get_leave_types`, `hr.get_leave_approver`, `hr.validate_leave`, `hr.apply_leave`, `hr.list_leaves`, `hr.get_leave`, `hr.cancel_leave`, `hr.list_payslips`, `hr.get_payslip`, `hr.download_payslip_pdf`.
 
 ### 4. Approvals, Modules & Notifications
-- `POST approvals.list`, `approvals.get`, `approvals.action`.
-- `POST modules.get_kpis`, `GET/POST modules.list_docs`, `modules.get_doc`, `modules.get_pdf(doc_key, name)`, `modules.run_report` (200-row cap, 10s timeout guard `REPORT_TOO_HEAVY`), `POST modules.search_items`, `modules.item_stock`. Supports `Mobile Doc Config` `view_type` `DocType | Report | Number Card`.
+- `GET/POST approvals.list`, `approvals.get`, `POST approvals.action` (supports `Leave Application` and `Mobile Mission`, plus `doctype_target`/`docname`/`action` aliases).
+- `POST modules.get_kpis`, `GET/POST modules.list_docs`, `modules.get_doc` (omits unchecked `Check` fields and returns formatted `display_value` + `summary`), `modules.get_pdf(doc_key, name)`, `modules.run_report` (200-row cap, 10s timeout guard `REPORT_TOO_HEAVY`), `POST modules.search_items`, `modules.item_stock`. Supports `Mobile Doc Config` `view_type` `DocType | Report | Number Card`.
 - `GET notifications.get_prefs`, `POST notifications.update_prefs`, `POST notifications.list`, `mark_as_read`, `mark_all_read_endpoint`, `GET unread_count_endpoint`.
 
 ### 5. Missions
-- `GET/POST missions.list_missions(status=None, page=1, page_size=20)` — returns assigned `Mobile Mission` summary list (`{missions, page, page_size, has_more}`).
-- `GET/POST missions.get_mission(name)` — returns mission detail + `stops` + `expenses`.
-- `POST missions.start_mission(name, latitude=None, longitude=None)` — moves `Planned` mission to `In Progress`.
+- `GET/POST missions.list_missions(status=None, approval_status=None, scope="mine", page=1, page_size=20)` — returns assigned/requested `Mobile Mission` summary list (`{missions, page, page_size, has_more, pending_approval_count}`).
+- `GET/POST missions.get_mission(name)` — returns mission detail (`request_source`, `approval_status`, `from_time`, `to_time`, `approver`, `rejection_reason`, `is_locked_for_employee`, `can_edit`, `can_approve`) + `stops` + `expenses`.
+- `POST missions.create_mission_request(title, mission_date, from_time=None, to_time=None, notes=None, mission_type=None, destination=None, expenses=None)` — employee submits a `Pending Approval` mission request routed to approver.
+- `POST missions.update_mission_request(name, title=None, mission_date=None, from_time=None, to_time=None, notes=None, destination=None, expenses=None)` — owner can edit only while `Pending Approval`; rejected (403) once approved.
+- `POST missions.approve_mission(name, comment=None)` / `POST missions.reject_mission(name, reason)` — approver/manager approves (locks core request for employee and transfers to active missions) or rejects.
+- `POST missions.start_mission(name, latitude=None, longitude=None)` — moves approved `Planned` mission to `In Progress`.
 - `POST missions.arrive_stop(mission, stop_name, latitude, longitude)` — records stop arrival coordinates/timestamp (`Arrived`).
 - `POST missions.complete_stop(mission, stop_name, notes=None, photo_file=None)` — completes stop (`Completed`).
 - `POST missions.add_expense(mission, expense_type, amount, description=None, receipt_file=None)` — adds `Mobile Mission Expense`, recalculates `total_expenses`, optionally drafts `Expense Claim`.

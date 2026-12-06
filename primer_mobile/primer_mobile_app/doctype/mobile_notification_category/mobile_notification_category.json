@@ -156,5 +156,7 @@
  "search_fields": "category_key,label_en,label_ar",
  "sort_field": "category_name",
  "sort_order": "ASC",
- "states": []
+ "states": [],
+ "description": "تصنيفات الإشعارات (الموافقات، الإجازات، الرواتب، التذكيرات) وإعدادات الإلزامية والأولوية.",
+ "naming_rule": "By fieldname"
 }

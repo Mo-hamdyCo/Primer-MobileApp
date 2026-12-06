@@ -55,5 +55,6 @@
  "permissions": [],
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "description": "مصروفات المأمورية (بنزين، ضيافة، انتقالات) المرتبطة تلقائياً بمطالبة المصاريف في الموارد البشرية."
 }

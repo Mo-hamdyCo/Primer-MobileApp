@@ -1,11 +1,4 @@
-"""Manager approvals API endpoints — Workflow and Standard modes.
-
-Enforces:
-- Document-level approver validation (no unauthorized approvals)
-- Support for Frappe Workflow transitions where active
-- Standard HRMS lifecycle execution (insert, submit, cancel) — no raw DB updates
-- Self-approval restrictions
-"""
+"""Manager approvals API endpoints — Workflow and Standard modes (Leave Application & Mobile Mission)."""
 
 from __future__ import annotations
 
@@ -35,20 +28,36 @@ def _require_approvals_feature() -> dict:
 	return profile
 
 
-@frappe.whitelist(methods=["POST"])
+def _is_admin_or_hr(user: str) -> bool:
+	return user == "Administrator" or bool(set(frappe.get_roles(user)) & {"System Manager", "HR Manager", "Mobile Admin"})
+
+
+@frappe.whitelist(methods=["GET", "POST"])
 def list(doctype: str | None = None, page: int = 1, page_size: int = 20) -> dict:
-	"""Fetch pending approval items across all enabled sources or a specific DocType."""
+	"""Fetch pending approval items across all enabled sources (Leave Application & Mobile Mission)."""
 	_require_approvals_feature()
 	user = frappe.session.user
 	page = max(cint(page), 1)
 	page_size = min(max(cint(page_size), 1), 50)
 
-	# Fetch enabled approval sources
 	sources = frappe.get_all(
 		"Mobile Approval Source",
 		filters={"enabled": 1, "release_state": "AVAILABLE"},
 		fields=["doctype_target", "label_en", "label_ar", "mode", "approver_field"],
 	)
+
+	# Ensure Mobile Mission appears seamlessly for approvers even if Approval Source wasn't seeded yet
+	source_doctypes = {s.doctype_target for s in sources}
+	if "Mobile Mission" not in source_doctypes:
+		sources.append(
+			frappe._dict(
+				doctype_target="Mobile Mission",
+				label_en="Mission Request",
+				label_ar="طلب مأمورية",
+				mode="AUTO",
+				approver_field="approver",
+			)
+		)
 
 	items = []
 	counts = []
@@ -59,14 +68,9 @@ def list(doctype: str | None = None, page: int = 1, page_size: int = 20) -> dict
 			continue
 
 		if dt == "Leave Application":
-			# Standard query for pending leave applications
 			leave_records = frappe.get_all(
 				"Leave Application",
-				filters={
-					"leave_approver": user,
-					"docstatus": 0,
-					"status": "Open",
-				},
+				filters={"leave_approver": user, "docstatus": 0, "status": "Open"},
 				fields=[
 					"name",
 					"employee",
@@ -81,23 +85,14 @@ def list(doctype: str | None = None, page: int = 1, page_size: int = 20) -> dict
 				],
 				order_by="creation desc",
 			)
-
-			counts.append(
-				{
-					"doctype": dt,
-					"label_en": src.label_en,
-					"label_ar": src.label_ar,
-					"count": len(leave_records),
-				}
-			)
-
+			counts.append({"doctype": dt, "label_en": src.label_en, "label_ar": src.label_ar, "count": len(leave_records)})
 			for r in leave_records:
 				items.append(
 					{
 						"doctype": dt,
 						"name": r.name,
 						"title": f"{r.employee_name or r.employee} - {r.leave_type}",
-						"subtitle": f"{r.from_date} to {r.to_date} ({flt(r.total_leave_days)} days)",
+						"subtitle": f"{r.from_date} -> {r.to_date} ({flt(r.total_leave_days)} يوم)",
 						"requester_name": r.employee_name,
 						"requester_image": None,
 						"summary_line": r.description or "",
@@ -106,7 +101,45 @@ def list(doctype: str | None = None, page: int = 1, page_size: int = 20) -> dict
 					}
 				)
 
-	# Paginate combined items
+		elif dt == "Mobile Mission" and frappe.db.table_exists("Mobile Mission"):
+			mission_filters: dict = {"approval_status": "Pending Approval"}
+			if not _is_admin_or_hr(user):
+				mission_filters["approver"] = user
+			mission_records = frappe.get_all(
+				"Mobile Mission",
+				filters=mission_filters,
+				fields=[
+					"name",
+					"title",
+					"employee",
+					"employee_name",
+					"mission_date",
+					"from_time",
+					"to_time",
+					"total_expenses",
+					"notes",
+					"approval_status",
+					"creation",
+				],
+				order_by="creation desc",
+			)
+			counts.append({"doctype": dt, "label_en": src.label_en, "label_ar": src.label_ar, "count": len(mission_records)})
+			for r in mission_records:
+				time_str = f" ({str(r.from_time)[:5]} - {str(r.to_time)[:5]})" if r.get("from_time") and r.get("to_time") else ""
+				items.append(
+					{
+						"doctype": dt,
+						"name": r.name,
+						"title": f"{r.employee_name or r.employee} — {r.title}",
+						"subtitle": f"{r.mission_date}{time_str}",
+						"requester_name": r.employee_name,
+						"requester_image": None,
+						"summary_line": r.notes or "",
+						"status_label": "بانتظار الموافقة" if frappe.local.lang == "ar" else r.approval_status,
+						"creation_utc": get_datetime(r.creation).isoformat() + "Z",
+					}
+				)
+
 	start = (page - 1) * page_size
 	paginated_items = items[start : start + page_size]
 
@@ -119,7 +152,7 @@ def list(doctype: str | None = None, page: int = 1, page_size: int = 20) -> dict
 	}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["GET", "POST"])
 def get(doctype: str, name: str) -> dict:
 	"""Fetch single approval item with fields, available actions, and history."""
 	_require_approvals_feature()
@@ -131,14 +164,13 @@ def get(doctype: str, name: str) -> dict:
 		["doctype_target", "mode", "approver_field", "requires_comment_on_reject", "allow_self_approval"],
 		as_dict=True,
 	)
-	if not src:
+	if not src and doctype != "Mobile Mission":
 		frappe.local.response.http_status_code = 404
 		frappe.throw(_("Approval source is not available: {0}").format(doctype), title="NOT_FOUND")
 
 	doc = frappe.get_doc(doctype, name)
-
-	# Verify approver
-	approver_val = getattr(doc, src.approver_field or "leave_approver", None)
+	default_approver_field = "approver" if doctype == "Mobile Mission" else "leave_approver"
+	approver_val = getattr(doc, (src.approver_field if src else None) or default_approver_field, None)
 	workflow_name = get_workflow_name(doctype)
 
 	available_actions = []
@@ -155,32 +187,25 @@ def get(doctype: str, name: str) -> dict:
 					"label_en": t.action,
 					"label_ar": t.action,
 					"type": action_type,
-					"requires_comment": action_type == "reject" and bool(src.requires_comment_on_reject),
+					"requires_comment": action_type == "reject" and bool(src.requires_comment_on_reject if src else True),
 				}
 			)
 	else:
-		if approver_val != user and "System Manager" not in frappe.get_roles():
+		if approver_val != user and not _is_admin_or_hr(user):
 			frappe.local.response.http_status_code = 403
 			frappe.throw(_("You are not the designated approver for this document."), title="PERMISSION_DENIED")
 
 		available_actions = [
-			{
-				"key": "approve",
-				"label_en": "Approve",
-				"label_ar": "اعتماد",
-				"type": "approve",
-				"requires_comment": False,
-			},
+			{"key": "approve", "label_en": "Approve", "label_ar": "اعتماد", "type": "approve", "requires_comment": False},
 			{
 				"key": "reject",
 				"label_en": "Reject",
 				"label_ar": "رفض",
 				"type": "reject",
-				"requires_comment": bool(src.requires_comment_on_reject),
+				"requires_comment": bool(src.requires_comment_on_reject if src else True),
 			},
 		]
 
-	# Build display fields
 	fields = []
 	if doctype == "Leave Application":
 		fields = [
@@ -189,12 +214,19 @@ def get(doctype: str, name: str) -> dict:
 			{"label_en": "From Date", "label_ar": "من تاريخ", "type": "date", "value": str(doc.from_date)},
 			{"label_en": "To Date", "label_ar": "إلى تاريخ", "type": "date", "value": str(doc.to_date)},
 			{"label_en": "Total Days", "label_ar": "إجمالي الأيام", "type": "number", "value": flt(doc.total_leave_days)},
-			{"label_en": "Half Day", "label_ar": "نصف يوم", "type": "text", "value": "Yes" if doc.half_day else "No"},
 			{"label_en": "Reason", "label_ar": "سبب الإجازة", "type": "text", "value": doc.description or "-"},
-			{"label_en": "Posting Date", "label_ar": "تاريخ التقديم", "type": "date", "value": str(doc.posting_date)},
+		]
+	elif doctype == "Mobile Mission":
+		fields = [
+			{"label_en": "Employee", "label_ar": "الموظف", "type": "text", "value": getattr(doc, "employee_name", None) or doc.employee},
+			{"label_en": "Mission Title", "label_ar": "عنوان المأمورية", "type": "text", "value": doc.title},
+			{"label_en": "Date", "label_ar": "التاريخ", "type": "date", "value": str(doc.mission_date)},
+			{"label_en": "From Time", "label_ar": "من الساعة", "type": "text", "value": str(getattr(doc, "from_time", None) or "-")},
+			{"label_en": "To Time", "label_ar": "إلى الساعة", "type": "text", "value": str(getattr(doc, "to_time", None) or "-")},
+			{"label_en": "Total Expenses", "label_ar": "إجمالي المصاريف", "type": "number", "value": flt(getattr(doc, "total_expenses", 0))},
+			{"label_en": "Description", "label_ar": "الوصف", "type": "text", "value": getattr(doc, "notes", None) or "-"},
 		]
 
-	# Fetch comments
 	comments_raw = frappe.get_all(
 		"Comment",
 		filters={"reference_doctype": doctype, "reference_name": name},
@@ -202,20 +234,16 @@ def get(doctype: str, name: str) -> dict:
 		order_by="creation asc",
 	)
 	comments = [
-		{
-			"by": c.comment_by,
-			"at_utc": get_datetime(c.creation).isoformat() + "Z",
-			"text": c.content,
-		}
+		{"by": c.comment_by, "at_utc": get_datetime(c.creation).isoformat() + "Z", "text": c.content}
 		for c in comments_raw
 	]
 
 	return {
 		"doctype": doctype,
 		"name": name,
-		"title": f"{getattr(doc, 'employee_name', '')} - {getattr(doc, 'leave_type', '')}",
+		"title": getattr(doc, "title", None) or f"{getattr(doc, 'employee_name', '')} - {getattr(doc, 'leave_type', '')}",
 		"mode": mode,
-		"status_label": getattr(doc, "status", getattr(doc, "workflow_state", "")),
+		"status_label": getattr(doc, "approval_status", getattr(doc, "status", getattr(doc, "workflow_state", ""))),
 		"fields": fields,
 		"available_actions": available_actions,
 		"comments": comments,
@@ -223,38 +251,71 @@ def get(doctype: str, name: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def action(doctype: str, name: str, action_key: str, comment: str | None = None) -> dict:
-	"""Apply approval action (Standard or Workflow mode)."""
+def action(
+	doctype: str | None = None,
+	name: str | None = None,
+	action_key: str | None = None,
+	comment: str | None = None,
+	doctype_target: str | None = None,
+	docname: str | None = None,
+	action: str | None = None,
+) -> dict:
+	"""Apply approval action (Standard or Workflow mode) for Leave Application or Mobile Mission."""
 	_require_approvals_feature()
 	user = frappe.session.user
 
-	doc = frappe.get_doc(doctype, name)
+	target_dt = doctype or doctype_target
+	target_name = name or docname
+	effective_action = action_key or action
 
-	# Check if already processed
+	if not target_dt or not target_name or not effective_action:
+		frappe.local.response.http_status_code = 400
+		frappe.throw(_("Missing approval parameters."), frappe.ValidationError, title="MISSING_PARAMS")
+
+	if target_dt == "Mobile Mission":
+		from primer_mobile.api.v1.missions import approve_mission, reject_mission
+
+		if effective_action == "approve":
+			res = approve_mission(target_name, comment=comment)
+			return {
+				"ok": True,
+				"result": "done",
+				"new_status_label": res["mission"]["approval_status"],
+				"remaining_count": 0,
+			}
+		elif effective_action == "reject":
+			res = reject_mission(target_name, reason=comment)
+			return {
+				"ok": True,
+				"result": "done",
+				"new_status_label": res["mission"]["approval_status"],
+				"remaining_count": 0,
+			}
+
+	doc = frappe.get_doc(target_dt, target_name)
+
 	if doc.docstatus != 0:
 		frappe.local.response.http_status_code = 409
 		frappe.throw(_("This document has already been processed."), title="ALREADY_PROCESSED")
 
-	workflow_name = get_workflow_name(doctype)
+	workflow_name = get_workflow_name(target_dt)
 
 	if workflow_name:
-		# Workflow mode
-		apply_workflow(doc, action_key)
+		apply_workflow(doc, effective_action)
 		if comment:
 			doc.add_comment("Comment", text=f"Mobile approval action: {comment}")
 	else:
-		# Standard mode
-		approver_field = "leave_approver" if doctype == "Leave Application" else "approver"
+		approver_field = "leave_approver" if target_dt == "Leave Application" else "approver"
 		approver_val = getattr(doc, approver_field, None)
 
-		if approver_val != user and "System Manager" not in frappe.get_roles():
+		if approver_val != user and not _is_admin_or_hr(user):
 			frappe.local.response.http_status_code = 403
 			frappe.throw(_("You are not the designated approver."), title="PERMISSION_DENIED")
 
-		if action_key == "approve":
+		if effective_action == "approve":
 			doc.status = "Approved"
 			doc.submit()
-		elif action_key == "reject":
+		elif effective_action == "reject":
 			if not comment or not comment.strip():
 				frappe.local.response.http_status_code = 400
 				frappe.throw(_("A comment is required when rejecting a request."), title="VALIDATION_ERROR")
@@ -263,15 +324,15 @@ def action(doctype: str, name: str, action_key: str, comment: str | None = None)
 			doc.save(ignore_permissions=True)
 		else:
 			frappe.local.response.http_status_code = 400
-			frappe.throw(_("Invalid action: {0}").format(action_key), title="VALIDATION_ERROR")
+			frappe.throw(_("Invalid action: {0}").format(effective_action), title="VALIDATION_ERROR")
 
-	# Recount remaining
 	remaining = frappe.db.count(
-		doctype,
+		target_dt,
 		filters={"leave_approver": user, "docstatus": 0, "status": "Open"},
 	)
 
 	return {
+		"ok": True,
 		"result": "done",
 		"new_status_label": getattr(doc, "status", getattr(doc, "workflow_state", "")),
 		"remaining_count": remaining,

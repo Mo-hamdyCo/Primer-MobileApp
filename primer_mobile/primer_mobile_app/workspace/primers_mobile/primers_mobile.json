@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\":\"hdr1\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\">Primers Mobile Administration</span>\",\"col\":12}},{\"id\":\"card_setup\",\"type\":\"card\",\"data\":{\"card_name\":\"Setup\",\"col\":4}},{\"id\":\"card_ops\",\"type\":\"card\",\"data\":{\"card_name\":\"Operations\",\"col\":4}},{\"id\":\"card_logs\",\"type\":\"card\",\"data\":{\"card_name\":\"Logs\",\"col\":4}}]",
+ "content": "[{\"id\":\"hdr1\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\">إدارة تطبيق برايمرز للجوال — Primers Mobile</span>\",\"col\":12}},{\"id\":\"sc_settings\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"إعدادات التطبيق\",\"col\":3}},{\"id\":\"sc_missions\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"المأموريات\",\"col\":3}},{\"id\":\"sc_locations\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"المواقع الجغرافية\",\"col\":3}},{\"id\":\"sc_configs\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"شاشات وتقارير الهاتف\",\"col\":3}},{\"id\":\"hdr2\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"card_setup\",\"type\":\"card\",\"data\":{\"card_name\":\"الإعدادات والصلاحيات | Setup & Access\",\"col\":4}},{\"id\":\"card_att\",\"type\":\"card\",\"data\":{\"card_name\":\"الحضور والمواقع | Attendance & Locations\",\"col\":4}},{\"id\":\"card_missions\",\"type\":\"card\",\"data\":{\"card_name\":\"إدارة المأموريات | Missions Management\",\"col\":4}},{\"id\":\"card_views\",\"type\":\"card\",\"data\":{\"card_name\":\"شاشات وتقارير الهاتف | Views & Approvals\",\"col\":6}},{\"id\":\"card_logs\",\"type\":\"card\",\"data\":{\"card_name\":\"الأجهزة والسجلات | Devices & Logs\",\"col\":6}}]",
  "creation": "2026-11-28 15:25:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -17,8 +17,8 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Setup",
-   "link_count": 5,
+   "label": "الإعدادات والصلاحيات | Setup & Access",
+   "link_count": 4,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -26,7 +26,7 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Primers Mobile Settings",
+   "label": "إعدادات تطبيق الموبايل (Primers Mobile Settings)",
    "link_count": 0,
    "link_to": "Primers Mobile Settings",
    "link_type": "DocType",
@@ -36,7 +36,7 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Mobile Access Profiles",
+   "label": "ملفات الصلاحيات (Mobile Access Profile)",
    "link_count": 0,
    "link_to": "Mobile Access Profile",
    "link_type": "DocType",
@@ -46,27 +46,7 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Mobile Locations",
-   "link_count": 0,
-   "link_to": "Mobile Location",
-   "link_type": "DocType",
-   "onboard": 1,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Mobile Doc Configs",
-   "link_count": 0,
-   "link_to": "Mobile Doc Config",
-   "link_type": "DocType",
-   "onboard": 1,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Mobile Features",
+   "label": "دليل الميزات (Mobile Feature)",
    "link_count": 0,
    "link_to": "Mobile Feature",
    "link_type": "DocType",
@@ -76,46 +56,7 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Operations",
-   "link_count": 4,
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Card Break"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Mobile Devices",
-   "link_count": 0,
-   "link_to": "Mobile Device",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Notification Categories",
-   "link_count": 0,
-   "link_to": "Mobile Notification Category",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Mobile Approval Sources",
-   "link_count": 0,
-   "link_to": "Mobile Approval Source",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Mobile User Settings",
+   "label": "تفضيلات المستخدمين (Mobile User Settings)",
    "link_count": 0,
    "link_to": "Mobile User Settings",
    "link_type": "DocType",
@@ -125,7 +66,65 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Logs",
+   "label": "الحضور والمواقع | Attendance & Locations",
+   "link_count": 2,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "المواقع الجغرافية (Mobile Location)",
+   "link_count": 0,
+   "link_to": "Mobile Location",
+   "link_type": "DocType",
+   "onboard": 1,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "سجلات البصمة (Employee Checkin)",
+   "link_count": 0,
+   "link_to": "Employee Checkin",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "إدارة المأموريات | Missions Management",
+   "link_count": 2,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "المأموريات (Mobile Mission)",
+   "link_count": 0,
+   "link_to": "Mobile Mission",
+   "link_type": "DocType",
+   "onboard": 1,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "أنواع المأموريات (Mobile Mission Type)",
+   "link_count": 0,
+   "link_to": "Mobile Mission Type",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "شاشات وتقارير الهاتف | Views & Approvals",
    "link_count": 3,
    "link_type": "DocType",
    "onboard": 0,
@@ -134,7 +133,76 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Check-in Attempts Log",
+   "label": "شاشات وتقارير الهاتف (Mobile Doc Config)",
+   "link_count": 0,
+   "link_to": "Mobile Doc Config",
+   "link_type": "DocType",
+   "onboard": 1,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "مصادر الموافقات (Mobile Approval Source)",
+   "link_count": 0,
+   "link_to": "Mobile Approval Source",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "فئات الإشعارات (Mobile Notification Category)",
+   "link_count": 0,
+   "link_to": "Mobile Notification Category",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "الأجهزة والسجلات | Devices & Logs",
+   "link_count": 5,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "الأجهزة المرتبطة (Mobile Device)",
+   "link_count": 0,
+   "link_to": "Mobile Device",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "السجل الموحد (Mobile Log)",
+   "link_count": 0,
+   "link_to": "Mobile Log",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "الإشعارات المرسلة (Mobile Notification)",
+   "link_count": 0,
+   "link_to": "Mobile Notification",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "سجل البصمات القديم (Mobile Checkin Attempt)",
    "link_count": 0,
    "link_to": "Mobile Checkin Attempt",
    "link_type": "DocType",
@@ -144,25 +212,15 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Push Notification Logs",
+   "label": "سجل الإشعارات القديم (Mobile Push Log)",
    "link_count": 0,
    "link_to": "Mobile Push Log",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "Mobile Notifications",
-   "link_count": 0,
-   "link_to": "Mobile Notification",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
   }
  ],
- "modified": "2026-11-28 15:25:00.000000",
+ "modified": "2026-12-06 13:18:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Primers Mobile",
@@ -186,37 +244,30 @@
  "shortcuts": [
   {
    "color": "Blue",
-   "doc_view": "List",
-   "label": "Access Profiles",
-   "link_to": "Mobile Access Profile",
+   "doc_view": "",
+   "label": "إعدادات التطبيق",
+   "link_to": "Primers Mobile Settings",
    "type": "DocType"
   },
   {
    "color": "Green",
    "doc_view": "List",
-   "label": "Locations",
-   "link_to": "Mobile Location",
+   "label": "المأموريات",
+   "link_to": "Mobile Mission",
    "type": "DocType"
   },
   {
    "color": "Cyan",
    "doc_view": "List",
-   "label": "Documents & Reports",
-   "link_to": "Mobile Doc Config",
+   "label": "المواقع الجغرافية",
+   "link_to": "Mobile Location",
    "type": "DocType"
   },
   {
    "color": "Orange",
    "doc_view": "List",
-   "label": "Devices & Sessions",
-   "link_to": "Mobile Device",
-   "type": "DocType"
-  },
-  {
-   "color": "Grey",
-   "doc_view": "List",
-   "label": "Check-in Attempts",
-   "link_to": "Mobile Checkin Attempt",
+   "label": "شاشات وتقارير الهاتف",
+   "link_to": "Mobile Doc Config",
    "type": "DocType"
   }
  ],

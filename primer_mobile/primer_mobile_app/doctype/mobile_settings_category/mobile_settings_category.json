@@ -96,5 +96,6 @@
  "permissions": [],
  "sort_field": "modified",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "description": "جدول فئات الإشعارات المفعلة افتراضياً داخل الإعدادات العامة."
 }

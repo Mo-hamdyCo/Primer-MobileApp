@@ -176,5 +176,7 @@
  "search_fields": "feature_key,label_en,label_ar,module_key",
  "sort_field": "sort_order",
  "sort_order": "ASC",
- "states": []
+ "states": [],
+ "description": "دليل الميزات والوحدات المتاحة في تطبيق الهاتف وحالة إطلاق كل ميزة (متاحة / قريباً / مخفية).",
+ "naming_rule": "By fieldname"
 }
