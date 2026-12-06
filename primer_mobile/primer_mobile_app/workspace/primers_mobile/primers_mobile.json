@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\":\"hdr1\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\">إدارة تطبيق برايمرز للجوال — Primers Mobile</span>\",\"col\":12}},{\"id\":\"sc_settings\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"إعدادات التطبيق\",\"col\":3}},{\"id\":\"sc_missions\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"المأموريات\",\"col\":3}},{\"id\":\"sc_locations\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"المواقع الجغرافية\",\"col\":3}},{\"id\":\"sc_configs\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"شاشات وتقارير الهاتف\",\"col\":3}},{\"id\":\"hdr2\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"card_setup\",\"type\":\"card\",\"data\":{\"card_name\":\"الإعدادات والصلاحيات | Setup & Access\",\"col\":4}},{\"id\":\"card_att\",\"type\":\"card\",\"data\":{\"card_name\":\"الحضور والمواقع | Attendance & Locations\",\"col\":4}},{\"id\":\"card_missions\",\"type\":\"card\",\"data\":{\"card_name\":\"إدارة المأموريات | Missions Management\",\"col\":4}},{\"id\":\"card_views\",\"type\":\"card\",\"data\":{\"card_name\":\"شاشات وتقارير الهاتف | Views & Approvals\",\"col\":6}},{\"id\":\"card_logs\",\"type\":\"card\",\"data\":{\"card_name\":\"الأجهزة والسجلات | Devices & Logs\",\"col\":6}}]",
+ "content": "[{\"id\":\"hdr1\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\">إدارة تطبيق برايمرز للجوال — Primers Mobile</span>\",\"col\":12}},{\"id\":\"sc_settings\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"إعدادات التطبيق\",\"col\":3}},{\"id\":\"sc_missions\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"المأموريات\",\"col\":3}},{\"id\":\"sc_locations\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"مواقع الحضور\",\"col\":3}},{\"id\":\"sc_configs\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"شاشات وتقارير الهاتف\",\"col\":3}},{\"id\":\"hdr2\",\"type\":\"spacer\",\"data\":{\"col\":12}},{\"id\":\"card_setup\",\"type\":\"card\",\"data\":{\"card_name\":\"١. الإعداد والصلاحيات\",\"col\":4}},{\"id\":\"card_att\",\"type\":\"card\",\"data\":{\"card_name\":\"٢. الحضور والمواقع\",\"col\":4}},{\"id\":\"card_missions\",\"type\":\"card\",\"data\":{\"card_name\":\"٣. إدارة المأموريات\",\"col\":4}},{\"id\":\"card_views\",\"type\":\"card\",\"data\":{\"card_name\":\"٤. شاشات الهاتف والموافقات\",\"col\":6}},{\"id\":\"card_logs\",\"type\":\"card\",\"data\":{\"card_name\":\"٥. الأجهزة والسجلات\",\"col\":6}}]",
  "creation": "2026-11-28 15:25:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -15,10 +15,11 @@
  "label": "Primers Mobile",
  "links": [
   {
+   "description": "التفعيل العام للتطبيق، التحديثات، وتوزيع الصلاحيات على الموظفين",
    "hidden": 0,
    "is_query_report": 0,
-   "label": "الإعدادات والصلاحيات | Setup & Access",
-   "link_count": 4,
+   "label": "١. الإعداد والصلاحيات",
+   "link_count": 2,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -44,29 +45,10 @@
    "type": "Link"
   },
   {
+   "description": "إدارة مواقع البصمة الجغرافية (Geofence) ومراجعة حركات الحضور والانصراف",
    "hidden": 0,
    "is_query_report": 0,
-   "label": "دليل الميزات (Mobile Feature)",
-   "link_count": 0,
-   "link_to": "Mobile Feature",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "تفضيلات المستخدمين (Mobile User Settings)",
-   "link_count": 0,
-   "link_to": "Mobile User Settings",
-   "link_type": "DocType",
-   "onboard": 0,
-   "type": "Link"
-  },
-  {
-   "hidden": 0,
-   "is_query_report": 0,
-   "label": "الحضور والمواقع | Attendance & Locations",
+   "label": "٢. الحضور والمواقع",
    "link_count": 2,
    "link_type": "DocType",
    "onboard": 0,
@@ -75,7 +57,7 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "المواقع الجغرافية (Mobile Location)",
+   "label": "مواقع الحضور (Mobile Location)",
    "link_count": 0,
    "link_to": "Mobile Location",
    "link_type": "DocType",
@@ -93,9 +75,10 @@
    "type": "Link"
   },
   {
+   "description": "تعيين واعتماد المأموريات الميدانية ونقاط الزيارة ومصاريف المندوبين",
    "hidden": 0,
    "is_query_report": 0,
-   "label": "إدارة المأموريات | Missions Management",
+   "label": "٣. إدارة المأموريات",
    "link_count": 2,
    "link_type": "DocType",
    "onboard": 0,
@@ -122,9 +105,10 @@
    "type": "Link"
   },
   {
+   "description": "تخصيص المستندات والتقارير المعروضة على الهاتف ومصادر الموافقات وفئات التنبيهات",
    "hidden": 0,
    "is_query_report": 0,
-   "label": "شاشات وتقارير الهاتف | Views & Approvals",
+   "label": "٤. شاشات الهاتف والموافقات",
    "link_count": 3,
    "link_type": "DocType",
    "onboard": 0,
@@ -161,9 +145,10 @@
    "type": "Link"
   },
   {
+   "description": "مراقبة هواتف الموظفين النشطة وسجلات الأخطاء والإشعارات المرسلة والميزات",
    "hidden": 0,
    "is_query_report": 0,
-   "label": "الأجهزة والسجلات | Devices & Logs",
+   "label": "٥. الأجهزة والسجلات",
    "link_count": 5,
    "link_type": "DocType",
    "onboard": 0,
@@ -202,9 +187,9 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "سجل البصمات القديم (Mobile Checkin Attempt)",
+   "label": "تفضيلات المستخدمين (Mobile User Settings)",
    "link_count": 0,
-   "link_to": "Mobile Checkin Attempt",
+   "link_to": "Mobile User Settings",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -212,15 +197,15 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "سجل الإشعارات القديم (Mobile Push Log)",
+   "label": "دليل الميزات (Mobile Feature)",
    "link_count": 0,
-   "link_to": "Mobile Push Log",
+   "link_to": "Mobile Feature",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
   }
  ],
- "modified": "2026-12-06 13:18:00.000000",
+ "modified": "2026-12-06 15:10:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Primers Mobile",
@@ -259,7 +244,7 @@
   {
    "color": "Cyan",
    "doc_view": "List",
-   "label": "المواقع الجغرافية",
+   "label": "مواقع الحضور",
    "link_to": "Mobile Location",
    "type": "DocType"
   },

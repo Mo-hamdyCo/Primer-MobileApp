@@ -6,6 +6,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "help_intro",
   "naming_series",
   "title",
   "mission_type",
@@ -38,6 +39,11 @@
  ],
  "fields": [
   {
+   "fieldname": "help_intro",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> سجل المأموريات الميدانية سواء المعينة من الإدارة أو المطلوبة من الموظف، مع نقاط الزيارة والمصاريف.<br><b>طريقة الاستخدام:</b> أنشئ مأمورية وحدد الموظف والتاريخ والساعات ونقاط الزيارة؛ الطلبات المرسلة من الموظف تنتظر اعتماد المدير وتُقفل بعد الاعتماد.</div>"
+  },
+  {
    "default": "MM-.YYYY.-.#####",
    "fieldname": "naming_series",
    "fieldtype": "Select",
@@ -50,14 +56,16 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Mission Title",
-   "reqd": 1
+   "reqd": 1,
+   "description": "عنوان مختصر يوضح هدف المأمورية"
   },
   {
    "fieldname": "mission_type",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Mission Type",
-   "options": "Mobile Mission Type"
+   "options": "Mobile Mission Type",
+   "description": "نوع المأمورية (مثل زيارة عميل أو توصيل)"
   },
   {
    "default": "Admin Assigned",
@@ -65,7 +73,8 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Request Source",
-   "options": "Admin Assigned\nEmployee Request"
+   "options": "Admin Assigned\nEmployee Request",
+   "description": "مصدر المأمورية: تعيين إداري أو طلب مقدم من الموظف"
   },
   {
    "default": "Planned",
@@ -74,7 +83,8 @@
    "in_list_view": 1,
    "label": "Status",
    "options": "Planned\nIn Progress\nCompleted\nCancelled",
-   "reqd": 1
+   "reqd": 1,
+   "description": "حالة التنفيذ الحالية للمأمورية"
   },
   {
    "fieldname": "column_break_mm",
@@ -87,7 +97,8 @@
    "label": "Employee",
    "options": "Employee",
    "reqd": 1,
-   "search_index": 1
+   "search_index": 1,
+   "description": "الموظف المسندة إليه المأمورية"
   },
   {
    "fetch_from": "employee.employee_name",
@@ -102,7 +113,8 @@
    "fieldtype": "Date",
    "in_list_view": 1,
    "label": "Mission Date",
-   "reqd": 1
+   "reqd": 1,
+   "description": "تاريخ تنفيذ المأمورية"
   },
   {
    "description": "ساعة بداية المأمورية",
@@ -120,7 +132,8 @@
    "default": "1",
    "fieldname": "allow_outdoor_checkin",
    "fieldtype": "Check",
-   "label": "Allow Outdoor Check-in"
+   "label": "Allow Outdoor Check-in",
+   "description": "السماح بتسجيل البصمة من موقع المأمورية خارج نطاق الشركة"
   },
   {
    "fieldname": "section_approval",
@@ -133,14 +146,16 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Approval Status",
-   "options": "Approved\nPending Approval\nRejected"
+   "options": "Approved\nPending Approval\nRejected",
+   "description": "حالة اعتماد طلب المأمورية"
   },
   {
    "fieldname": "approver",
    "fieldtype": "Link",
    "label": "Approver",
    "options": "User",
-   "search_index": 1
+   "search_index": 1,
+   "description": "المستخدم المسؤول عن اعتماد أو رفض طلب المأمورية"
   },
   {
    "default": "0",
@@ -201,7 +216,8 @@
   {
    "fieldname": "notes",
    "fieldtype": "Small Text",
-   "label": "Notes"
+   "label": "Notes",
+   "description": "ملاحظات أو وصف تفصيلي للمأمورية"
   },
   {
    "fieldname": "section_stops",
@@ -212,7 +228,8 @@
    "fieldname": "stops",
    "fieldtype": "Table",
    "label": "Stops",
-   "options": "Mobile Mission Stop"
+   "options": "Mobile Mission Stop",
+   "description": "جدول نقاط الزيارة والعملاء ضمن المأمورية"
   },
   {
    "fieldname": "section_expenses",
@@ -223,11 +240,12 @@
    "fieldname": "expenses",
    "fieldtype": "Table",
    "label": "Expenses",
-   "options": "Mobile Mission Expense"
+   "options": "Mobile Mission Expense",
+   "description": "جدول مصروفات المأمورية المرتبطة بمطالبة المصاريف"
   }
  ],
  "links": [],
- "modified": "2026-12-06 13:20:00.000000",
+ "modified": "2026-12-06 15:10:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Mission",

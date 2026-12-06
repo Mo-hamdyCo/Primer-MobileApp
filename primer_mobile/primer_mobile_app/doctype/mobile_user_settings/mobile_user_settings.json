@@ -4,6 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "help_intro",
   "user",
   "pref_version",
   "section_quiet",
@@ -16,6 +17,11 @@
   "categories"
  ],
  "fields": [
+  {
+   "fieldname": "help_intro",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> تفضيلات الإشعارات وساعات الهدوء الخاصة بكل موظف على الهاتف.<br><b>طريقة الاستخدام:</b> تُدار تلقائياً من شاشة الإعدادات في تطبيق الهاتف ويمكن مراجعتها من هنا عند الحاجة.</div>"
+  },
   {
    "description": "حساب المستخدم صاحب هذه التفضيلات (سجل واحد لكل مستخدم)",
    "fieldname": "user",
@@ -89,7 +95,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-28 15:20:00.000000",
+ "modified": "2026-12-06 15:10:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile User Settings",

@@ -4,6 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "help_intro",
   "category_key",
   "category_name",
   "enabled",
@@ -21,6 +22,11 @@
   "description"
  ],
  "fields": [
+  {
+   "fieldname": "help_intro",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> تصنيفات الإشعارات (الموافقات، الإجازات، الرواتب، التذكيرات) وأولوية كل فئة.<br><b>طريقة الاستخدام:</b> تحكم في إمكانية تعطيل الفئة من قبل المستخدم أو تجاوز ساعات الهدوء.</div>"
+  },
   {
    "description": "المفتاح البرمجي الفريد للتصنيف (لا يُغيّر بعد الإنشاء)",
    "fieldname": "category_key",
@@ -127,7 +133,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-28 15:20:00.000000",
+ "modified": "2026-12-06 15:10:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Notification Category",

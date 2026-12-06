@@ -742,12 +742,35 @@ class TestUnitRegressionV3(unittest.TestCase):
 		app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 		dt_paths = sorted(glob.glob(os.path.join(app_dir, "primer_mobile_app", "doctype", "*", "*.json")))
 		self.assertGreaterEqual(len(dt_paths), 30)
+
+		expected_help_banner_dts = {
+			"Mobile Access Profile",
+			"Mobile Location",
+			"Mobile Doc Config",
+			"Mobile Mission",
+			"Mobile Mission Type",
+			"Mobile Device",
+			"Mobile Log",
+			"Mobile Notification",
+			"Mobile Notification Category",
+			"Mobile Approval Source",
+			"Mobile User Settings",
+			"Mobile Feature",
+			"Mobile KPI",
+		}
+		valid_dt_names = set()
 		for p in dt_paths:
 			with open(p, encoding="utf-8") as f:
 				data = json.load(f)
-			self.assertTrue(data.get("description"), f"Missing description on DocType {data.get('name')}")
+			dt_name = data.get("name")
+			valid_dt_names.add(dt_name)
+			self.assertTrue(data.get("description"), f"Missing description on DocType {dt_name}")
+			self.assertGreaterEqual(str(data.get("modified") or ""), "2026-12-06", f"Stale modified on {dt_name}")
 			if not data.get("istable") and not data.get("issingle"):
-				self.assertTrue(data.get("autoname"), f"Missing autoname on {data.get('name')}")
+				self.assertTrue(data.get("autoname"), f"Missing autoname on {dt_name}")
+			if dt_name in expected_help_banner_dts:
+				self.assertEqual(data["field_order"][0], "help_intro", f"Missing leading help_intro on {dt_name}")
+				self.assertEqual(data["fields"][0]["fieldtype"], "HTML")
 
 		ws_path = os.path.join(app_dir, "primer_mobile_app", "workspace", "primers_mobile", "primers_mobile.json")
 		with open(ws_path, encoding="utf-8") as f:
@@ -760,6 +783,35 @@ class TestUnitRegressionV3(unittest.TestCase):
 		card_breaks = [lnk for lnk in ws["links"] if lnk.get("type") == "Card Break"]
 		self.assertGreaterEqual(len(card_breaks), 5)
 		self.assertEqual({cb["label"] for cb in card_breaks}, card_names_in_content)
+		for cb in card_breaks:
+			self.assertTrue(cb.get("description"), f"Missing Card Break description on {cb['label']}")
+
+		# Check link_count matches actual Links following each Card Break, and no plural target exists
+		cur_cb = None
+		cur_count = 0
+		for lnk in ws["links"]:
+			if lnk.get("type") == "Card Break":
+				if cur_cb is not None:
+					self.assertEqual(cur_cb["link_count"], cur_count, f"Mismatch link_count for {cur_cb['label']}")
+				cur_cb = lnk
+				cur_count = 0
+			elif lnk.get("type") == "Link":
+				cur_count += 1
+				target = lnk.get("link_to")
+				if target != "Employee Checkin":
+					self.assertIn(target, valid_dt_names, f"Invalid Workspace link target: {target}")
+		if cur_cb is not None:
+			self.assertEqual(cur_cb["link_count"], cur_count, f"Mismatch link_count for {cur_cb['label']}")
+
+		js_path = os.path.join(app_dir, "public", "js", "primer_mobile.js")
+		self.assertTrue(os.path.exists(js_path))
+		with open(js_path, encoding="utf-8") as f:
+			js_src = f.read()
+		self.assertIn('"mobile-logs": "mobile-log"', js_src)
+
+		sync_patch = importlib.import_module("primer_mobile.patches.v1_6_sync_workspace_and_doctypes")
+		sync_patch.execute()
+		sync_patch.execute()
 
 	def test_missions_no_false_403_and_dual_workflow_lock(self):
 		frappe = sys.modules["frappe"]

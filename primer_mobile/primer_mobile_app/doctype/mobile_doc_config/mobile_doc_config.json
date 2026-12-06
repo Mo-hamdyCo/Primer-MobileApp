@@ -4,6 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "help_intro",
   "section_basic",
   "view_type",
   "target_doctype",
@@ -52,6 +53,11 @@
   "allow_self_approval"
  ],
  "fields": [
+  {
+   "fieldname": "help_intro",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> عرض أي مستند أو تقرير أو بطاقة أرقام من النظام على شاشة الهاتف (للقراءة فقط).<br><b>طريقة الاستخدام:</b> اختر نوع العرض والمستند أو التقرير، وحدد الحقول المعروضة والفلاتر ثم فعّل الإعداد ليظهر فوراً في التطبيق.</div>"
+  },
   {
    "fieldname": "section_basic",
    "fieldtype": "Section Break",
@@ -366,7 +372,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-28 15:52:00.000000",
+ "modified": "2026-12-06 15:10:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Doc Config",

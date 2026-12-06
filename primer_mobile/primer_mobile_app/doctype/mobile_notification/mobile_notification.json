@@ -3,6 +3,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "help_intro",
   "user",
   "category",
   "notification_type",
@@ -20,6 +21,11 @@
   "sent_at"
  ],
  "fields": [
+  {
+   "fieldname": "help_intro",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> صندوق الإشعارات المرسلة للموظفين عبر التطبيق وحالة القراءة.<br><b>طريقة الاستخدام:</b> يتم إنشاء السجلات تلقائياً عند إرسال التنبيهات من النظام أو عند استخدام اختبار الإرسال من الإعدادات.</div>"
+  },
   {
    "description": "المستخدم المستلم للإشعار",
    "fieldname": "user",
@@ -133,7 +139,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-28 15:20:00.000000",
+ "modified": "2026-12-06 15:10:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Notification",

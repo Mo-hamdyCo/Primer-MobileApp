@@ -8,6 +8,7 @@
  "module": "Primer Mobile App",
  "name": "Mobile KPI",
  "field_order": [
+  "help_intro",
   "kpi_key",
   "module_key",
   "enabled",
@@ -20,6 +21,11 @@
   "sort_order"
  ],
  "fields": [
+  {
+   "fieldname": "help_intro",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> بطاقات مؤشرات الأداء السريعة الظاهرة في التطبيق.<br><b>طريقة الاستخدام:</b> حدد العنوان والمجموعة والوحدة ليظهر المؤشر للموظفين المخوّلين.</div>"
+  },
   {
    "fieldname": "kpi_key",
    "label": "KPI Key",
@@ -108,5 +114,6 @@
    "delete": 1
   }
  ],
- "naming_rule": "By fieldname"
+ "naming_rule": "By fieldname",
+ "modified": "2026-12-06 15:10:00.000000"
 }

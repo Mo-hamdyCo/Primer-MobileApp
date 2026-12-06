@@ -386,6 +386,12 @@ def after_install() -> None:
 def after_migrate() -> None:
 	bootstrap()
 	setup_custom_fields()
+	try:
+		from primer_mobile.patches.v1_6_sync_workspace_and_doctypes import sync_workspace_and_routes
+
+		sync_workspace_and_routes()
+	except Exception:
+		pass
 
 
 def bootstrap() -> None:
