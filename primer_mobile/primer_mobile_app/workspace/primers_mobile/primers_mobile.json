@@ -49,7 +49,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "٢. الحضور والمواقع",
-   "link_count": 2,
+   "link_count": 3,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -60,6 +60,16 @@
    "label": "مواقع الحضور (Mobile Location)",
    "link_count": 0,
    "link_to": "Mobile Location",
+   "link_type": "DocType",
+   "onboard": 1,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "إعدادات خصومات الحضور (Attendance Deduction Settings)",
+   "link_count": 0,
+   "link_to": "Attendance Deduction Settings",
    "link_type": "DocType",
    "onboard": 1,
    "type": "Link"

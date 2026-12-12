@@ -40,7 +40,8 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Location Name",
-   "reqd": 1
+   "reqd": 1,
+   "unique": 1
   },
   {
    "default": "1",
@@ -184,7 +185,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-12 18:45:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Location",
@@ -217,8 +218,8 @@
  "sort_order": "DESC",
  "states": [],
  "description": "مواقع العمل ونطاقات الحضور الجغرافي (Geofence) المسموح للموظفين بتسجيل الحضور والانصراف بداخلها.",
- "autoname": "format:LOC-{#####}",
- "naming_rule": "Expression",
+ "autoname": "field:location_name",
+ "naming_rule": "By fieldname",
  "title_field": "location_name",
  "show_title_field_in_link": 1
 }

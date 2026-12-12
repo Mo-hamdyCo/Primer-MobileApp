@@ -4,6 +4,7 @@
  "engine": "InnoDB",
  "field_order": [
   "help_intro",
+  "naming_series",
   "user",
   "category",
   "notification_type",
@@ -26,6 +27,14 @@
    "fieldname": "help_intro",
    "fieldtype": "HTML",
    "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> صندوق الإشعارات المرسلة للموظفين عبر التطبيق وحالة القراءة.<br><b>طريقة الاستخدام:</b> يتم إنشاء السجلات تلقائياً عند إرسال التنبيهات من النظام أو عند استخدام اختبار الإرسال من الإعدادات.</div>"
+  },
+  {
+   "default": "MNOT-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "MNOT-.YYYY.-.#####"
   },
   {
    "description": "المستخدم المستلم للإشعار",
@@ -149,7 +158,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 17:25:00.000000",
+ "modified": "2026-12-12 18:45:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Notification",
@@ -175,7 +184,7 @@
  "states": [],
  "track_changes": 0,
  "description": "صندوق الإشعارات المرسلة للموظفين عبر التطبيق وحالة قراءتها.",
- "autoname": "format:MNOTIF-{YYYY}-{######}",
- "naming_rule": "Expression",
+ "autoname": "naming_series:",
+ "naming_rule": "By \"Naming Series\" field",
  "title_field": "title_ar"
 }

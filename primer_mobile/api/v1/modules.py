@@ -18,6 +18,11 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from primer_mobile.core.access import profile_features, resolve_profile
+from primer_mobile.core.field_visibility import (
+	get_field_override_map,
+	resolve_link_display,
+	should_show_field,
+)
 from primer_mobile.core.mobile_api import require_mobile_session
 from primer_mobile.primer_mobile_app.doctype.mobile_doc_config.mobile_doc_config import is_sensitive_fieldname
 
@@ -240,9 +245,25 @@ def list_docs(
 		sort_field = "modified"
 
 	fields = ["name"]
-	for fn in (title_field, subtitle_field, status_field, amount_field, currency_field):
+	link_field_targets: dict[str, str] = {}
+	overrides = get_field_override_map(cfg)
+	extra_list_fields = [
+		fn for fn, ov in overrides.items()
+		if cint(ov.get("show_in_list", 0)) == 1 and not cint(ov.get("hidden", 0)) and _is_valid_field(meta, fn, permitted_levels)
+	]
+	def _gf(fn: str):
+		getter = getattr(meta, "get_field", None)
+		if callable(getter):
+			return getter(fn)
+		return next((f for f in getattr(meta, "fields", None) or [] if f.fieldname == fn), None)
+
+	for fn in (title_field, subtitle_field, status_field, amount_field, currency_field, *extra_list_fields):
 		if fn and fn not in fields:
 			fields.append(fn)
+		if fn:
+			df_m = _gf(fn)
+			if df_m and getattr(df_m, "fieldtype", None) == "Link" and getattr(df_m, "options", None):
+				link_field_targets[fn] = df_m.options
 
 	try:
 		if cint(meta.issingle):
@@ -274,18 +295,30 @@ def list_docs(
 		frappe.local.response.http_status_code = 400
 		frappe.throw(_("Unable to load records: {0}").format(str(exc)), frappe.ValidationError, title="LIST_DOCS_FAILED")
 
+	link_cache: dict[tuple[str, str], str] = {}
 	formatted_rows = []
 	for r in rows[:page_size]:
 		row_name = r.get("name") or target_dt
+		resolved_vals = dict(r)
+		for fn, target_link_dt in link_field_targets.items():
+			if resolved_vals.get(fn) not in (None, ""):
+				resolved_vals[fn] = resolve_link_display(target_link_dt, resolved_vals[fn], link_cache)
+
+		sub_val = resolved_vals.get(subtitle_field) if subtitle_field else None
+		if not sub_val and extra_list_fields:
+			parts = [str(resolved_vals.get(ef)) for ef in extra_list_fields if resolved_vals.get(ef) not in (None, "")]
+			if parts:
+				sub_val = " • ".join(parts[:3])
+
 		formatted_rows.append(
 			{
 				"name": row_name,
-				"title": r.get(title_field) or row_name,
-				"subtitle": r.get(subtitle_field) if subtitle_field else None,
-				"status": r.get(status_field) if status_field else None,
-				"amount": r.get(amount_field) if amount_field else None,
-				"currency": r.get(currency_field) if currency_field else None,
-				"values": r,
+				"title": resolved_vals.get(title_field) or row_name,
+				"subtitle": sub_val,
+				"status": resolved_vals.get(status_field) if status_field else None,
+				"amount": resolved_vals.get(amount_field) if amount_field else None,
+				"currency": resolved_vals.get(currency_field) if currency_field else None,
+				"values": resolved_vals,
 			}
 		)
 
@@ -357,27 +390,61 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 	safe_tables = []
 	safe_values = {"name": doc.name}
 
+	overrides = get_field_override_map(cfg)
+	link_cache: dict[tuple[str, str], str] = {}
+	lang_code = getattr(frappe.local, "lang", None) or "ar"
+
+	# Build section grouping map from meta
+	section_by_field: dict[str, str] = {}
+	cur_section = ""
+	for mdf in meta.fields:
+		if mdf.fieldtype == "Section Break":
+			cur_section = _(mdf.label or mdf.fieldname) if (mdf.label or "") else ""
+		else:
+			section_by_field[mdf.fieldname] = cur_section
+
 	if configured_detail_fields:
 		field_defs = []
 		for fn in configured_detail_fields:
 			if is_sensitive_fieldname(fn):
 				continue
+			ov = overrides.get(fn)
+			if ov and cint(ov.get("hidden", 0)) == 1:
+				continue
 			df = meta.get_field(fn)
 			if df:
 				field_defs.append(df)
 			elif fn in _STANDARD_FIELDS:
-				safe_fields.append({"fieldname": fn, "label": _(fn.replace("_", " ").title()), "fieldtype": "Data", "value": doc.get(fn)})
-				safe_values[fn] = doc.get(fn)
+				if should_show_field(fn, ov, doc.get(fn), is_form_view=True):
+					lbl = (ov.get("label_ar") if lang_code == "ar" else ov.get("label_en")) if ov else None
+					safe_fields.append({"fieldname": fn, "label": lbl or _(fn.replace("_", " ").title()), "fieldtype": "Data", "value": doc.get(fn), "display_value": doc.get(fn), "section": ""})
+					safe_values[fn] = doc.get(fn)
 	else:
 		field_defs = list(meta.fields)
 
+	# Sort by admin sort_order if overrides exist
+	if overrides:
+		field_defs = sorted(
+			field_defs,
+			key=lambda df: (
+				overrides.get(df.fieldname, {}).get("sort_order", 1000),
+				getattr(df, "idx", 0),
+			),
+		)
+
 	for df in field_defs:
-		if df.fieldtype in _EXCLUDED_FIELDTYPES or cint(df.hidden) or is_sensitive_fieldname(df.fieldname):
+		if df.fieldtype in _EXCLUDED_FIELDTYPES or is_sensitive_fieldname(df.fieldname):
 			continue
 		if cint(df.permlevel) not in permitted_levels:
 			continue
 
 		val = doc.get(df.fieldname)
+		ov = overrides.get(df.fieldname)
+		if df.fieldtype != "Table":
+			if not should_show_field(df, ov, val, is_form_view=True):
+				continue
+
+		lbl = ((ov.get("label_ar") if lang_code == "ar" else ov.get("label_en")) if ov else None) or _(df.label or df.fieldname)
 		if df.fieldtype == "Table":
 			if not df.options:
 				continue
@@ -389,18 +456,18 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 			except Exception:
 				continue
 			child_cols = [
-				{"fieldname": cdf.fieldname, "label": _(cdf.label or cdf.fieldname), "fieldtype": cdf.fieldtype}
+				{"fieldname": cdf.fieldname, "label": _(cdf.label or cdf.fieldname), "fieldtype": cdf.fieldtype, "options": getattr(cdf, "options", None)}
 				for cdf in child_meta.fields
 				if cdf.fieldtype not in _EXCLUDED_FIELDTYPES
 				and cdf.fieldtype != "Table"
-				and not cint(cdf.hidden)
+				and should_show_field(cdf, is_form_view=False)
 				and (cint(cdf.in_list_view) or cdf.fieldname in ("item_code", "item_name", "qty", "rate", "amount"))
 			][:6]
 			if not child_cols:
 				child_cols = [
-					{"fieldname": cdf.fieldname, "label": _(cdf.label or cdf.fieldname), "fieldtype": cdf.fieldtype}
+					{"fieldname": cdf.fieldname, "label": _(cdf.label or cdf.fieldname), "fieldtype": cdf.fieldtype, "options": getattr(cdf, "options", None)}
 					for cdf in child_meta.fields
-					if cdf.fieldtype not in _EXCLUDED_FIELDTYPES and cdf.fieldtype != "Table" and not cint(cdf.hidden)
+					if cdf.fieldtype not in _EXCLUDED_FIELDTYPES and cdf.fieldtype != "Table" and should_show_field(cdf, is_form_view=False)
 				][:5]
 
 			formatted_child_rows = []
@@ -410,15 +477,14 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 					c_fn = c["fieldname"]
 					c_ft = c.get("fieldtype")
 					raw_c = row.get(c_fn)
-					if c_ft == "Check":
-						formatted_row[c_fn] = _format_field_display("Check", raw_c, frappe.local.lang or "ar")
-					else:
-						formatted_row[c_fn] = _format_field_display(c_ft, raw_c, frappe.local.lang or "ar")
+					if c_ft == "Link" and c.get("options"):
+						raw_c = resolve_link_display(c["options"], raw_c, link_cache)
+					formatted_row[c_fn] = _format_field_display(c_ft, raw_c, lang_code)
 				formatted_child_rows.append(formatted_row)
 			safe_tables.append(
 				{
 					"fieldname": df.fieldname,
-					"label": _(df.label or df.fieldname),
+					"label": lbl,
 					"columns": child_cols,
 					"rows": formatted_child_rows,
 				}
@@ -426,24 +492,39 @@ def get_doc(doc_key: str | None = None, name: str | None = None, module: str | N
 		else:
 			if df.fieldtype == "Check" and not cint(val):
 				continue
-			if val in (None, "") and not configured_detail_fields:
+			if val in (None, "") and not (ov and cint(ov.get("force_show", 0))):
 				continue
-			lang_code = getattr(frappe.local, "lang", None) or "ar"
-			display_val = _format_field_display(df.fieldtype, val, lang_code)
-			safe_values[df.fieldname] = val
+			resolved_val = val
+			if df.fieldtype == "Link" and getattr(df, "options", None):
+				resolved_val = resolve_link_display(df.options, val, link_cache)
+			display_val = _format_field_display(df.fieldtype, resolved_val, lang_code)
+			safe_values[df.fieldname] = resolved_val
 			if len(safe_fields) < 40 or configured_detail_fields:
 				safe_fields.append(
 					{
 						"fieldname": df.fieldname,
-						"label": _(df.label or df.fieldname),
+						"label": lbl,
 						"fieldtype": df.fieldtype,
-						"value": val,
+						"value": resolved_val,
 						"display_value": display_val,
+						"section": section_by_field.get(df.fieldname, ""),
 					}
 				)
 
+	def _gf_detail(fn: str):
+		getter = getattr(meta, "get_field", None)
+		if callable(getter):
+			return getter(fn)
+		return next((f for f in getattr(meta, "fields", None) or [] if f.fieldname == fn), None)
+
 	summary_title = doc.get(cfg.title_field or "name") or doc.name
+	tf_meta = _gf_detail(cfg.title_field) if getattr(cfg, "title_field", None) else None
+	if tf_meta and getattr(tf_meta, "fieldtype", None) == "Link":
+		summary_title = resolve_link_display(tf_meta.options, summary_title, link_cache)
 	summary_subtitle = doc.get(cfg.subtitle_field) if getattr(cfg, "subtitle_field", None) else None
+	sf_meta = _gf_detail(cfg.subtitle_field) if summary_subtitle and getattr(cfg, "subtitle_field", None) else None
+	if sf_meta and getattr(sf_meta, "fieldtype", None) == "Link":
+		summary_subtitle = resolve_link_display(sf_meta.options, summary_subtitle, link_cache)
 	summary_status = doc.get(cfg.status_field) if getattr(cfg, "status_field", None) else doc.get("status")
 	summary_amount = doc.get(cfg.amount_field) if getattr(cfg, "amount_field", None) else None
 

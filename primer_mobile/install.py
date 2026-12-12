@@ -387,6 +387,12 @@ def after_install() -> None:
 		seed_notifications_catalog()
 	except Exception:
 		pass
+	try:
+		from primer_mobile.patches.v1_8_attendance_deductions import seed_attendance_deductions
+
+		seed_attendance_deductions()
+	except Exception:
+		pass
 
 
 def after_migrate() -> None:
@@ -402,6 +408,12 @@ def after_migrate() -> None:
 		from primer_mobile.patches.v1_7_notifications_catalog import seed_notifications_catalog
 
 		seed_notifications_catalog()
+	except Exception:
+		pass
+	try:
+		from primer_mobile.patches.v1_8_attendance_deductions import seed_attendance_deductions
+
+		seed_attendance_deductions()
 	except Exception:
 		pass
 
@@ -544,7 +556,7 @@ def setup_custom_fields() -> None:
 				"fieldname": "pm_source",
 				"label": "Check-in Source",
 				"fieldtype": "Select",
-				"options": "Mobile\nBiometric\nManual\nOther",
+				"options": "Mobile\nBiometric\nManual\nMission\nImport\nOther",
 				"default": "Mobile",
 				"insert_after": "pm_selfie_file",
 			},
@@ -565,10 +577,18 @@ def setup_custom_fields() -> None:
 				"read_only": 1,
 			},
 			{
+				"fieldname": "location_status",
+				"label": "Location Status",
+				"fieldtype": "Select",
+				"options": "Inside Radius\nOutside Radius\nMission\nNo GPS",
+				"insert_after": "pm_mobile_location",
+				"read_only": 1,
+			},
+			{
 				"fieldname": "pm_distance_m",
 				"label": "Distance to Location (Meters)",
 				"fieldtype": "Float",
-				"insert_after": "pm_mobile_location",
+				"insert_after": "location_status",
 				"read_only": 1,
 			},
 			{
@@ -580,7 +600,7 @@ def setup_custom_fields() -> None:
 			},
 			{
 				"fieldname": "pm_maps_link",
-				"label": "OpenStreetMap Link",
+				"label": "Google Maps Link",
 				"fieldtype": "Data",
 				"options": "URL",
 				"insert_after": "pm_geolocation",
@@ -592,6 +612,14 @@ def setup_custom_fields() -> None:
 				"fieldtype": "Link",
 				"options": "Mobile Mission",
 				"insert_after": "pm_maps_link",
+				"read_only": 1,
+			},
+			{
+				"fieldname": "late_minutes",
+				"label": "Late Minutes",
+				"fieldtype": "Int",
+				"default": "0",
+				"insert_after": "pm_mission",
 				"read_only": 1,
 			},
 		],
@@ -606,5 +634,118 @@ def setup_custom_fields() -> None:
 			}
 		],
 	}
+
+	if "hrms" in (frappe.get_installed_apps() or []):
+		custom_fields["Attendance"] = [
+			{
+				"fieldname": "pm_deduction_section",
+				"label": "Attendance Deduction Facts",
+				"fieldtype": "Section Break",
+				"collapsible": 1,
+				"insert_after": "early_exit",
+			},
+			{
+				"fieldname": "late_minutes",
+				"label": "Late Minutes",
+				"fieldtype": "Int",
+				"default": "0",
+				"read_only": 1,
+				"insert_after": "pm_deduction_section",
+			},
+			{
+				"fieldname": "early_exit_minutes",
+				"label": "Early Exit Minutes",
+				"fieldtype": "Int",
+				"default": "0",
+				"read_only": 1,
+				"insert_after": "late_minutes",
+			},
+			{
+				"fieldname": "missing_punch",
+				"label": "Missing Punch",
+				"fieldtype": "Select",
+				"options": "None\nMissing IN\nMissing OUT",
+				"default": "None",
+				"read_only": 1,
+				"insert_after": "early_exit_minutes",
+			},
+			{
+				"fieldname": "mission",
+				"label": "Mobile Mission",
+				"fieldtype": "Link",
+				"options": "Mobile Mission",
+				"read_only": 1,
+				"insert_after": "missing_punch",
+			},
+		]
+		custom_fields["Shift Type"] = [
+			{
+				"fieldname": "attendance_deduction_section",
+				"label": "Attendance Deduction",
+				"fieldtype": "Section Break",
+				"collapsible": 1,
+				"insert_after": "early_exit_grace_period",
+			},
+			{
+				"fieldname": "enable_deduction_rules",
+				"label": "Enable Deduction Rules",
+				"fieldtype": "Check",
+				"default": "0",
+				"insert_after": "attendance_deduction_section",
+			},
+			{
+				"fieldname": "reset_period",
+				"label": "Reset Period",
+				"fieldtype": "Select",
+				"options": "Weekly\nHalf Month\nMonthly",
+				"default": "Monthly",
+				"depends_on": "eval:doc.enable_deduction_rules",
+				"insert_after": "enable_deduction_rules",
+			},
+			{
+				"fieldname": "deduction_rules",
+				"label": "Deduction Rules",
+				"fieldtype": "Table",
+				"options": "Shift Deduction Rule",
+				"depends_on": "eval:doc.enable_deduction_rules",
+				"insert_after": "reset_period",
+			},
+		]
+		custom_fields["Salary Slip"] = [
+			{
+				"fieldname": "attendance_deduction_section",
+				"label": "Attendance Deductions",
+				"fieldtype": "Section Break",
+				"collapsible": 1,
+				"insert_after": "deductions",
+			},
+			{
+				"fieldname": "attendance_deduction_days",
+				"label": "Attendance Deduction Days",
+				"fieldtype": "Float",
+				"default": "0",
+				"read_only": 1,
+				"insert_after": "attendance_deduction_section",
+			},
+			{
+				"fieldname": "attendance_deduction_amount",
+				"label": "Attendance Deduction Amount",
+				"fieldtype": "Currency",
+				"default": "0",
+				"read_only": 1,
+				"insert_after": "attendance_deduction_days",
+			},
+			{
+				"fieldname": "attendance_deduction_details",
+				"label": "Attendance Deduction Details",
+				"fieldtype": "Table",
+				"options": "Attendance Deduction Detail",
+				"read_only": 1,
+				"depends_on": "eval:(doc.attendance_deduction_details && doc.attendance_deduction_details.length > 0)",
+				"insert_after": "attendance_deduction_amount",
+			},
+		]
+	else:
+		custom_fields.pop("Employee Checkin", None)
 
 	create_custom_fields(custom_fields, update=True)

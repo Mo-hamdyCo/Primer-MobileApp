@@ -11,6 +11,8 @@ from frappe import _
 from frappe.utils import cint, flt, get_datetime, getdate, now_datetime, nowdate
 
 from primer_mobile.core.access import get_checkin_policy, get_employee, normalize_checkin_mode, profile_features, resolve_profile
+from primer_mobile.hr.checkin_hooks import find_covering_effective_mission
+from primer_mobile.hr.deductions import get_employee_active_shift
 
 ALLOWED_CLOCK_SKEW_MINUTES = 10
 
@@ -132,6 +134,8 @@ def checkin(
 		if not allow_manual or not log_type or log_type not in {"IN", "OUT"}:
 			log_type = _derive_log_type(emp_name)
 
+		mission_info = None
+		loc_status = "Outside Radius"
 		if mission:
 			if not frappe.db.exists("Mobile Mission", mission):
 				raise ValueError("MISSION_NOT_ELIGIBLE")
@@ -144,8 +148,42 @@ def checkin(
 			):
 				raise ValueError("MISSION_NOT_ELIGIBLE")
 			matched_location, distance, loc_details = None, None, {"mission": mission}
+			loc_status = "Mission"
+			mission_info = {
+				"name": m_doc.name,
+				"title": getattr(m_doc, "title", None) or m_doc.name,
+				"from_time": str(getattr(m_doc, "from_time", "") or ""),
+				"to_time": str(getattr(m_doc, "to_time", "") or ""),
+			}
 		else:
-			matched_location, distance, loc_details = _validate_location(pol_dict, employee, lat, lon)
+			covering = find_covering_effective_mission(emp_name, now_datetime())
+			try:
+				matched_location, distance, loc_details = _validate_location(pol_dict, employee, lat, lon)
+				if matched_location:
+					loc_status = "Inside Radius"
+				elif covering and cint(covering.get("allow_outdoor_checkin", 0)):
+					loc_status = "Mission"
+					mission = covering.get("name")
+				elif flt(lat) == 0.0 and flt(lon) == 0.0:
+					loc_status = "No GPS"
+				else:
+					loc_status = "Outside Radius"
+			except ValueError as loc_exc:
+				if str(loc_exc) == "OUTSIDE_GEOFENCE" and covering and cint(covering.get("allow_outdoor_checkin", 0)):
+					matched_location, distance, loc_details = None, None, {"mission": covering.get("name")}
+					loc_status = "Mission"
+					mission = covering.get("name")
+				else:
+					raise
+			if covering:
+				if not mission:
+					mission = covering.get("name")
+				mission_info = {
+					"name": covering.get("name"),
+					"title": covering.get("title") or covering.get("name"),
+					"from_time": str(covering.get("from_time") or ""),
+					"to_time": str(covering.get("to_time") or ""),
+				}
 
 	except ValueError as exc:
 		err_code = str(exc)
@@ -176,6 +214,7 @@ def checkin(
 		}
 
 		maps_link = f"https://www.openstreetmap.org/?mlat={lat:.7f}&mlon={lon:.7f}#map=17/{lat:.7f}/{lon:.7f}"
+		google_maps_link = f"https://www.google.com/maps?q={flt(lat)},{flt(lon)}"
 		pm_geo = json.dumps(
 			{
 				"type": "FeatureCollection",
@@ -205,7 +244,9 @@ def checkin(
 		if frappe.db.has_column("Employee Checkin", "pm_geolocation"):
 			checkin_dict["pm_geolocation"] = pm_geo
 		if frappe.db.has_column("Employee Checkin", "pm_maps_link"):
-			checkin_dict["pm_maps_link"] = maps_link
+			checkin_dict["pm_maps_link"] = google_maps_link
+		if frappe.db.has_column("Employee Checkin", "location_status"):
+			checkin_dict["location_status"] = loc_status
 		if mission and frappe.db.has_column("Employee Checkin", "pm_mission"):
 			checkin_dict["pm_mission"] = mission
 
@@ -227,17 +268,28 @@ def checkin(
 			idempotency_key=idempotency_key,
 		)
 
+	resolved_shift = getattr(checkin_doc, "shift", None) or get_employee_active_shift(
+		emp_name, getdate(getattr(checkin_doc, "time", None) or nowdate())
+	)
+	saved_loc_status = getattr(checkin_doc, "location_status", None) or loc_status
+	saved_late_min = cint(getattr(checkin_doc, "late_minutes", 0) or 0)
+
 	result_payload = {
 		"accepted": True,
 		"employee_checkin": checkin_doc.name,
 		"time": checkin_doc.time,
 		"log_type": checkin_doc.log_type,
+		"shift": resolved_shift,
+		"late_minutes": saved_late_min,
+		"location_status": saved_loc_status,
 		"matched_location": matched_location,
 		"matched_location_name": loc_details.get("location_name") if loc_details else matched_location,
 		"distance_meters": distance,
 		"radius_meters": loc_details.get("radius_m") if loc_details else None,
 		"maps_link": maps_link,
+		"location_map_link": google_maps_link,
 		"mission": mission,
+		"mission_info": mission_info,
 	}
 
 	_attempt(

@@ -673,6 +673,8 @@ class TestUnitRegressionV3(unittest.TestCase):
 			frappe.db.get_value = orig_get_value
 
 		doc = mm_mod.MobileMission()
+		doc.from_time = "09:00:00"
+		doc.to_time = "17:00:00"
 		doc.expenses = [frappe._dict(amount=120.5), frappe._dict(amount=79.5)]
 		doc.validate()
 		self.assertEqual(doc.total_expenses, 200.0)

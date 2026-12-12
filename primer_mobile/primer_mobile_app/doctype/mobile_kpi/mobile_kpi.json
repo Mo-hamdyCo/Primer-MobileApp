@@ -115,5 +115,6 @@
   }
  ],
  "naming_rule": "By fieldname",
- "modified": "2026-12-06 15:10:00.000000"
+ "modified": "2026-12-12 18:45:00.000000",
+ "title_field": "label_en"
 }

@@ -3,6 +3,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "naming_series",
   "user",
   "device",
   "endpoint",
@@ -14,6 +15,14 @@
   "expires_at"
  ],
  "fields": [
+  {
+   "default": "MIDM-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "MIDM-.YYYY.-.#####"
+  },
   {
    "description": "المستخدم المرسل للطلب",
    "fieldname": "user",
@@ -93,7 +102,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-12 18:45:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Idempotency Record",
@@ -115,6 +124,6 @@
  "states": [],
  "track_changes": 0,
  "description": "سجل داخلي لمنع تكرار تنفيذ الطلبات الشبكية المكررة من الهاتف.",
- "autoname": "format:MIDEM-{YYYY}-{######}",
- "naming_rule": "Expression"
+ "autoname": "naming_series:",
+ "naming_rule": "By \"Naming Series\" field"
 }

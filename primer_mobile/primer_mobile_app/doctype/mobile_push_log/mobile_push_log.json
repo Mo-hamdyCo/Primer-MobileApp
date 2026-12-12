@@ -6,6 +6,7 @@
  "read_only": 1,
  "engine": "InnoDB",
  "field_order": [
+  "naming_series",
   "notification",
   "device",
   "user",
@@ -25,6 +26,14 @@
   "sent_at"
  ],
  "fields": [
+  {
+   "default": "MPSH-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "MPSH-.YYYY.-.#####"
+  },
   {
    "description": "الإشعار المرتبط بهذا الإرسال",
    "fieldname": "notification",
@@ -153,7 +162,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-12 18:45:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Push Log",
@@ -178,6 +187,6 @@
  "sort_order": "DESC",
  "states": [],
  "track_changes": 0,
- "autoname": "format:MPUSH-{YYYY}-{######}",
- "naming_rule": "Expression"
+ "autoname": "naming_series:",
+ "naming_rule": "By \"Naming Series\" field"
 }

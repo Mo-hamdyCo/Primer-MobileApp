@@ -120,13 +120,15 @@
    "description": "ساعة بداية المأمورية",
    "fieldname": "from_time",
    "fieldtype": "Time",
-   "label": "From Time"
+   "label": "From Time",
+   "reqd": 1
   },
   {
    "description": "ساعة انتهاء المأمورية",
    "fieldname": "to_time",
    "fieldtype": "Time",
-   "label": "To Time"
+   "label": "To Time",
+   "reqd": 1
   },
   {
    "default": "1",
@@ -245,7 +247,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-12 18:45:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Mission",

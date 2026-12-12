@@ -1,10 +1,11 @@
 {
  "actions": [],
- "autoname": "format:MLOG-{YYYY}-{######}",
+ "autoname": "naming_series:",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "help_intro",
+  "naming_series",
   "log_type",
   "status",
   "code",
@@ -30,6 +31,14 @@
    "fieldname": "help_intro",
    "fieldtype": "HTML",
    "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> السجل الموحد لمحاولات تسجيل الحضور وإرسال الإشعارات وأحداث الربط.<br><b>طريقة الاستخدام:</b> استخدم الفلاتر حسب النوع (Check-in / Push) أو الحالة لمعرفة سبب أي خطأ أو رفض بسرعة.</div>"
+  },
+  {
+   "default": "MLOG-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "MLOG-.YYYY.-.#####"
   },
   {
    "description": "تصنيف السجل (Push / Check-in / Auth / Config)",
@@ -180,7 +189,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-06 15:10:00.000000",
+ "modified": "2026-12-12 18:45:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Log",
@@ -207,5 +216,5 @@
  "sort_order": "DESC",
  "states": [],
  "description": "السجل الموحد لمحاولات تسجيل الحضور وإرسال الإشعارات لمتابعة الأخطاء والتدقيق بسهولة.",
- "naming_rule": "Expression"
+ "naming_rule": "By \"Naming Series\" field"
 }

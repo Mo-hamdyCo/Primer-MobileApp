@@ -1,0 +1,88 @@
+{
+ "actions": [],
+ "creation": "2026-12-12 18:45:00.000000",
+ "description": "الإعدادات العامة لحساب خصومات الحضور والانصراف عند إغلاق الرواتب وفحص الجاهزية.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "help_intro",
+  "deduction_basis",
+  "days_divisor",
+  "column_break_ads",
+  "max_deduction_per_day",
+  "apply_on_status"
+ ],
+ "fields": [
+  {
+   "fieldname": "help_intro",
+   "fieldtype": "HTML",
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:10px;\"><b>إعدادات خصومات الحضور | Attendance Deduction Settings</b><br>تحدد أساس حساب أجر اليوم (الأساسي أو الإجمالي)، المقسوم عليه (30)، الحد الأقصى للخصم اليومي، وحالات الحضور المشمولة. استخدم زر <b>Run Setup Check</b> للتأكد من جاهزية الورديات ومكون الراتب.</div>"
+  },
+  {
+   "default": "Base",
+   "description": "أساس الحساب: الأساسي من تخصيص الهيكل أو إجمالي الراتب | Wage basis: Base (Salary Structure Assignment) or Gross Pay",
+   "fieldname": "deduction_basis",
+   "fieldtype": "Select",
+   "label": "Deduction Basis",
+   "options": "Base\nGross",
+   "reqd": 1
+  },
+  {
+   "default": "30",
+   "description": "عدد الأيام لحساب أجر اليوم الواحد (الافتراضي 30) | Days divisor to calculate one day's pay (default 30)",
+   "fieldname": "days_divisor",
+   "fieldtype": "Int",
+   "label": "Days Divisor",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_ads",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "100",
+   "description": "أقصى نسبة خصم مسموح بها في اليوم الواحد (0-100%) | Maximum deduction percentage per single day",
+   "fieldname": "max_deduction_per_day",
+   "fieldtype": "Percent",
+   "label": "Max Deduction Per Day (%)",
+   "reqd": 1
+  },
+  {
+   "description": "حالات الحضور التي تُطبق عليها شرائح الخصم (الافتراضي: Present, Work From Home, Half Day)",
+   "fieldname": "apply_on_status",
+   "fieldtype": "Table",
+   "label": "Apply On Status",
+   "options": "Attendance Deduction Status"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-12 18:45:00.000000",
+ "modified_by": "Administrator",
+ "module": "Primer Mobile App",
+ "name": "Attendance Deduction Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Mobile Admin",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

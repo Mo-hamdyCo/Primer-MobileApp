@@ -82,14 +82,15 @@ def _serialize_mission(doc, employee_name: str | None = None) -> dict:
 	request_source = getattr(doc, "request_source", None) or "Admin Assigned"
 	is_locked = bool(cint(getattr(doc, "is_locked_for_employee", 0)) or approval_status == "Approved")
 	is_owner = bool(employee_name and doc.employee == employee_name)
+	privileged = _is_privileged(user)
 	can_edit = bool(
 		(is_owner and request_source == "Employee Request" and approval_status == "Pending Approval" and not is_locked)
-		or _is_privileged(user)
+		or privileged
 	)
 	can_approve = bool(
 		approval_status == "Pending Approval"
-		and (getattr(doc, "approver", None) == user or _is_privileged(user))
-		and not (is_owner and not _is_privileged(user))
+		and (getattr(doc, "approver", None) == user or privileged)
+		and not is_owner
 	)
 
 	stops = []
@@ -135,6 +136,7 @@ def _serialize_mission(doc, employee_name: str | None = None) -> dict:
 		"is_locked_for_employee": is_locked,
 		"can_edit": can_edit,
 		"can_approve": can_approve,
+		"can_toggle_outdoor_checkin": privileged,
 		"employee": doc.employee,
 		"employee_name": getattr(doc, "employee_name", None),
 		"mission_date": str(doc.mission_date),
@@ -292,6 +294,7 @@ def create_mission_request(
 	mission_type: str | None = None,
 	destination: str | None = None,
 	expenses: list | str | None = None,
+	allow_outdoor_checkin: int | bool | None = None,
 ) -> dict:
 	"""Allow employee to submit a mission request with time window, description, and optional expenses."""
 	_require_missions_enabled()
@@ -301,6 +304,21 @@ def create_mission_request(
 	if not clean_title:
 		frappe.local.response.http_status_code = 400
 		frappe.throw(_("يرجى إدخال عنوان المأمورية."), frappe.ValidationError, title="TITLE_REQUIRED")
+
+	if not (from_time and str(from_time).strip()) or not (to_time and str(to_time).strip()):
+		frappe.local.response.http_status_code = 400
+		frappe.throw(
+			_("يرجى تحديد وقت بداية ونهاية المأمورية (from_time و to_time)."),
+			frappe.ValidationError,
+			title="TIMES_REQUIRED",
+		)
+
+	privileged = _is_privileged(frappe.session.user)
+	outdoor_flag = (
+		cint(allow_outdoor_checkin)
+		if (privileged and allow_outdoor_checkin is not None)
+		else 1
+	)
 
 	approver = _resolve_approver(emp)
 	payload: dict = {
@@ -314,10 +332,10 @@ def create_mission_request(
 		"is_locked_for_employee": 0,
 		"employee": emp["name"],
 		"mission_date": mission_date or nowdate(),
-		"from_time": from_time or None,
-		"to_time": to_time or None,
+		"from_time": str(from_time).strip(),
+		"to_time": str(to_time).strip(),
 		"status": "Planned",
-		"allow_outdoor_checkin": 1,
+		"allow_outdoor_checkin": outdoor_flag,
 		"notes": (notes or "").strip() or None,
 		"stops": [],
 		"expenses": [],
@@ -359,6 +377,7 @@ def update_mission_request(
 	notes: str | None = None,
 	destination: str | None = None,
 	expenses: list | str | None = None,
+	allow_outdoor_checkin: int | bool | None = None,
 ) -> dict:
 	"""Update a Pending Approval employee mission request. Blocked once approved."""
 	_require_missions_enabled()
@@ -383,6 +402,8 @@ def update_mission_request(
 		doc.to_time = to_time or None
 	if notes is not None:
 		doc.notes = notes.strip() or None
+	if privileged and allow_outdoor_checkin is not None:
+		doc.allow_outdoor_checkin = cint(allow_outdoor_checkin)
 
 	if destination is not None and str(destination).strip():
 		if getattr(doc, "stops", None):
@@ -424,7 +445,7 @@ def approve_mission(name: str, comment: str | None = None) -> dict:
 		frappe.local.response.http_status_code = 403
 		frappe.throw(_("أنت غير مخوّل لاعتماد هذه المأمورية."), frappe.PermissionError, title="PERMISSION_DENIED")
 
-	if emp_name and doc.employee == emp_name and not privileged:
+	if emp_name and doc.employee == emp_name:
 		frappe.local.response.http_status_code = 403
 		frappe.throw(_("لا يمكن اعتماد طلب مأمورية خاص بك."), frappe.PermissionError, title="SELF_APPROVAL_DENIED")
 

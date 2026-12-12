@@ -138,6 +138,8 @@ after_migrate = "primer_mobile.install.after_migrate"
 # ---------------
 # Hook on document methods and events
 
+doctype_js = {"Shift Type": "public/js/shift_type.js"}
+
 # doc_events = {
 # 	"*": {
 # 		"on_update": "method",
@@ -180,7 +182,21 @@ doc_events = {
 		"on_submit": "primer_mobile.notifications.handlers.on_leave_application_event",
 		"on_cancel": "primer_mobile.notifications.handlers.on_leave_application_event",
 	},
-	"Salary Slip": {"on_submit": "primer_mobile.notifications.handlers.on_salary_slip_submitted"},
+	"Salary Slip": {
+		"validate": "primer_mobile.hr.deductions.on_salary_slip_validate",
+		"on_submit": "primer_mobile.notifications.handlers.on_salary_slip_submitted",
+	},
+	"Shift Type": {
+		"validate": "primer_mobile.hr.deductions.validate_shift_type_deduction_rules",
+	},
+	"Employee Checkin": {
+		"before_insert": "primer_mobile.hr.checkin_hooks.on_employee_checkin_validate",
+		"validate": "primer_mobile.hr.checkin_hooks.on_employee_checkin_validate",
+		"before_save": "primer_mobile.hr.checkin_hooks.on_employee_checkin_before_save",
+	},
+	"Attendance": {
+		"before_validate": "primer_mobile.hr.checkin_hooks.on_attendance_before_validate",
+	},
 	"Attendance Request": {
 		"after_insert": "primer_mobile.notifications.handlers.on_attendance_request_event",
 		"on_update": "primer_mobile.notifications.handlers.on_attendance_request_event",

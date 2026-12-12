@@ -27,6 +27,7 @@ from primer_mobile.core.auth import _rate_limit_check
 from primer_mobile.core.checkin import checkin as create_checkin
 from primer_mobile.core.errors import make_error_response
 from primer_mobile.core.mobile_api import require_mobile_session
+from primer_mobile.hr.deductions import estimate_punch_deduction, get_deduction_preview, get_employee_active_shift
 
 
 # ---------------------------------------------------------------------------
@@ -244,10 +245,14 @@ def get_checkin_state() -> dict:
 	_require_feature("checkin")
 
 	today_str = nowdate()
+	base_fields = ["name", "time", "log_type", "pm_mobile_location", "pm_distance_m", "pm_selfie_file", "pm_source"]
+	for opt_col in ("pm_mission", "location_status", "late_minutes", "pm_maps_link"):
+		if frappe.db.has_column("Employee Checkin", opt_col):
+			base_fields.append(opt_col)
 	logs_raw = frappe.get_all(
 		"Employee Checkin",
 		filters={"employee": employee["name"], "time": [">=", f"{today_str} 00:00:00"]},
-		fields=["name", "time", "log_type", "pm_mobile_location", "pm_distance_m", "pm_selfie_file", "pm_source"],
+		fields=base_fields,
 		order_by="time asc",
 	)
 
@@ -256,6 +261,7 @@ def get_checkin_state() -> dict:
 		loc_name = None
 		if l.get("pm_mobile_location"):
 			loc_name = frappe.db.get_value("Mobile Location", l.pm_mobile_location, "location_name")
+		src = l.get("pm_source") or "Mobile"
 		today_logs.append(
 			{
 				"name": l.name,
@@ -264,7 +270,11 @@ def get_checkin_state() -> dict:
 				"location_name": loc_name,
 				"distance_m": flt(l.get("pm_distance_m")) if l.get("pm_distance_m") else None,
 				"has_photo": bool(l.get("pm_selfie_file")),
-				"source": l.get("pm_source") or "Mobile",
+				"source": src,
+				"is_mission": (src == "Mission") or bool(l.get("pm_mission")),
+				"mission": l.get("pm_mission"),
+				"location_status": l.get("location_status"),
+				"late_minutes": cint(l.get("late_minutes") or 0),
 			}
 		)
 
@@ -277,7 +287,7 @@ def get_checkin_state() -> dict:
 		"reason_code": None,
 		"reason_message_ar": None,
 		"reason_message_en": None,
-		"shift": None,
+		"shift": get_employee_active_shift(employee["name"], today_str),
 		"today_logs": today_logs,
 	}
 
@@ -340,12 +350,42 @@ def checkin(
 		except Exception:
 			pass
 
+		emp_row = None
+		try:
+			emp_row = _get_active_employee()
+		except Exception:
+			emp_row = None
+		punch_dt = get_datetime(res.get("time") or now_datetime())
+		late_minutes = cint(res.get("late_minutes") or 0)
+		expected_ded = None
+		if emp_row:
+			try:
+				expected_ded = estimate_punch_deduction(
+					emp_row["name"],
+					getdate(punch_dt),
+					res.get("shift"),
+					late_minutes if res.get("log_type") == "IN" else 0,
+				)
+			except Exception:
+				expected_ded = None
+
+		if res.get("log_type") == "OUT":
+			msg = _("تم تسجيل الانصراف بنجاح.")
+		elif late_minutes > 0:
+			msg = _("تم تسجيل الحضور (تأخير {0} دقيقة).").format(late_minutes)
+		else:
+			msg = _("تم تسجيل الحضور في الموعد.")
+
 		return {
 			"ok": True,
 			"log_name": res.get("employee_checkin"),
 			"employee_checkin": res.get("employee_checkin"),
-			"time_utc": get_datetime(res.get("time")).isoformat() + "Z",
+			"time": punch_dt.strftime("%Y-%m-%d %H:%M:%S"),
+			"time_utc": punch_dt.isoformat() + "Z",
 			"log_type": res.get("log_type"),
+			"shift": res.get("shift"),
+			"late_minutes": late_minutes,
+			"location_status": res.get("location_status"),
 			"matched_location": {
 				"id": res.get("matched_location"),
 				"name": res.get("matched_location_name") or res.get("matched_location"),
@@ -357,7 +397,11 @@ def checkin(
 			"distance_m": res.get("distance_meters"),
 			"radius_m": res.get("radius_meters"),
 			"maps_link": res.get("maps_link"),
+			"location_map_link": res.get("location_map_link"),
 			"mission": res.get("mission"),
+			"mission_info": res.get("mission_info"),
+			"expected_deduction": expected_ded,
+			"message": msg,
 			"flags": [],
 		}
 	except frappe.TooManyRequestsError:
@@ -392,6 +436,22 @@ def get_attendance(month: str | None = None) -> dict:
 	end_date = f"{month}-{num_days:02d}"
 
 	# Fetch submitted Attendance records
+	att_fields = [
+		"name",
+		"attendance_date",
+		"status",
+		"working_hours",
+		"late_entry",
+		"early_exit",
+		"leave_type",
+		"in_time",
+		"out_time",
+		"shift",
+	]
+	for opt_col in ("late_minutes", "early_exit_minutes", "missing_punch", "mission"):
+		if frappe.db.has_column("Attendance", opt_col):
+			att_fields.append(opt_col)
+
 	attendances = frappe.get_all(
 		"Attendance",
 		filters={
@@ -399,19 +459,43 @@ def get_attendance(month: str | None = None) -> dict:
 			"attendance_date": ["between", [start_date, end_date]],
 			"docstatus": 1,
 		},
-		fields=[
-			"name",
-			"attendance_date",
-			"status",
-			"working_hours",
-			"late_entry",
-			"early_exit",
-			"leave_type",
-			"in_time",
-			"out_time",
-		],
+		fields=att_fields,
 	)
 	att_map = {str(a.attendance_date): a for a in attendances}
+
+	# Fetch check-in logs in month for per-day timeline (including synthetic Mission logs)
+	chk_fields = ["name", "time", "log_type", "pm_source"]
+	for opt_col in ("pm_mission", "location_status", "late_minutes", "pm_mobile_location", "pm_maps_link"):
+		if frappe.db.has_column("Employee Checkin", opt_col):
+			chk_fields.append(opt_col)
+	month_logs = frappe.get_all(
+		"Employee Checkin",
+		filters={
+			"employee": employee["name"],
+			"time": ["between", [f"{start_date} 00:00:00", f"{end_date} 23:59:59"]],
+		},
+		fields=chk_fields,
+		order_by="time asc",
+	)
+	logs_by_day: dict[str, list[dict]] = {}
+	for lg in month_logs:
+		dt_val = get_datetime(lg.time)
+		day_k = str(getdate(dt_val))
+		src = lg.get("pm_source") or "Mobile"
+		logs_by_day.setdefault(day_k, []).append(
+			{
+				"name": lg.name,
+				"time": dt_val.strftime("%Y-%m-%d %H:%M:%S"),
+				"time_utc": dt_val.isoformat() + "Z",
+				"log_type": lg.log_type,
+				"source": src,
+				"is_mission": (src == "Mission") or bool(lg.get("pm_mission")),
+				"mission": lg.get("pm_mission"),
+				"location_status": lg.get("location_status"),
+				"late_minutes": cint(lg.get("late_minutes") or 0),
+				"maps_link": lg.get("pm_maps_link"),
+			}
+		)
 
 	# Fetch holidays for this period
 	holidays_list = _fetch_holidays(employee["name"], year)
@@ -443,6 +527,10 @@ def get_attendance(month: str | None = None) -> dict:
 		early_exit = False
 		leave_type = None
 		holiday_name = None
+		late_minutes = 0
+		early_exit_minutes = 0
+		missing_punch = "None"
+		mission_link = None
 
 		if att:
 			status = att.status
@@ -450,6 +538,10 @@ def get_attendance(month: str | None = None) -> dict:
 			late_entry = bool(att.late_entry)
 			early_exit = bool(att.early_exit)
 			leave_type = att.leave_type
+			late_minutes = cint(att.get("late_minutes") or 0)
+			early_exit_minutes = cint(att.get("early_exit_minutes") or 0)
+			missing_punch = att.get("missing_punch") or "None"
+			mission_link = att.get("mission")
 			if att.in_time:
 				in_time_utc = get_datetime(att.in_time).isoformat() + "Z"
 			if att.out_time:
@@ -488,18 +580,138 @@ def get_attendance(month: str | None = None) -> dict:
 				"working_hours": working_hours,
 				"late_entry": late_entry,
 				"early_exit": early_exit,
+				"late_minutes": late_minutes,
+				"early_exit_minutes": early_exit_minutes,
+				"missing_punch": missing_punch,
+				"mission": mission_link,
 				"leave_type": leave_type,
 				"holiday_name": holiday_name,
-				"logs": [],
+				"logs": logs_by_day.get(d_str, []),
 			}
 		)
 
 	counters["total_working_hours"] = round(counters["total_working_hours"], 2)
 
+	deduction_preview = None
+	try:
+		deduction_preview = get_deduction_preview(employee["name"], start_date)
+	except Exception:
+		deduction_preview = None
+
 	return {
 		"month": month,
 		"days": days,
 		"counters": counters,
+		"deduction_preview": deduction_preview,
+	}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_my_attendance_summary(period_date: str | None = None) -> dict:
+	"""Return attendance facts and estimated deduction preview for the logged-in employee's active period."""
+	require_mobile_session()
+	employee = _get_active_employee()
+	_require_feature("attendance")
+
+	target_date = getdate(period_date) if period_date else getdate(nowdate())
+	preview = get_deduction_preview(employee["name"], target_date)
+	p_start = preview.get("period_start") or str(get_first_day(target_date))
+	p_end = preview.get("period_end") or str(get_last_day(target_date))
+
+	att_fields = [
+		"name",
+		"attendance_date",
+		"status",
+		"shift",
+		"in_time",
+		"out_time",
+		"working_hours",
+		"late_entry",
+		"early_exit",
+	]
+	for opt_col in ("late_minutes", "early_exit_minutes", "missing_punch", "mission"):
+		if frappe.db.has_column("Attendance", opt_col):
+			att_fields.append(opt_col)
+
+	att_rows = frappe.get_all(
+		"Attendance",
+		filters={
+			"employee": employee["name"],
+			"attendance_date": ["between", [p_start, p_end]],
+			"docstatus": 1,
+		},
+		fields=att_fields,
+		order_by="attendance_date desc",
+	)
+
+	chk_fields = ["name", "time", "log_type", "pm_source"]
+	for opt_col in ("pm_mission", "location_status", "late_minutes", "pm_maps_link"):
+		if frappe.db.has_column("Employee Checkin", opt_col):
+			chk_fields.append(opt_col)
+	chk_rows = frappe.get_all(
+		"Employee Checkin",
+		filters={
+			"employee": employee["name"],
+			"time": ["between", [f"{p_start} 00:00:00", f"{p_end} 23:59:59"]],
+		},
+		fields=chk_fields,
+		order_by="time asc",
+	)
+	logs_by_day: dict[str, list[dict]] = {}
+	for lg in chk_rows:
+		dt_val = get_datetime(lg.time)
+		dk = str(getdate(dt_val))
+		src = lg.get("pm_source") or "Mobile"
+		logs_by_day.setdefault(dk, []).append(
+			{
+				"name": lg.name,
+				"time": dt_val.strftime("%Y-%m-%d %H:%M:%S"),
+				"log_type": lg.log_type,
+				"source": src,
+				"is_mission": (src == "Mission") or bool(lg.get("pm_mission")),
+				"mission": lg.get("pm_mission"),
+				"location_status": lg.get("location_status"),
+				"late_minutes": cint(lg.get("late_minutes") or 0),
+			}
+		)
+
+	ded_by_day: dict[str, list[dict]] = {}
+	for r in preview.get("rows") or []:
+		ded_by_day.setdefault(str(r.get("date")), []).append(r)
+
+	day_items = []
+	for a in att_rows:
+		d_str = str(a.attendance_date)
+		day_items.append(
+			{
+				"name": a.name,
+				"date": d_str,
+				"status": a.status,
+				"shift": a.get("shift"),
+				"in_time": str(a.in_time) if a.get("in_time") else None,
+				"out_time": str(a.out_time) if a.get("out_time") else None,
+				"working_hours": flt(a.get("working_hours") or 0),
+				"late_minutes": cint(a.get("late_minutes") or 0),
+				"early_exit_minutes": cint(a.get("early_exit_minutes") or 0),
+				"missing_punch": a.get("missing_punch") or "None",
+				"mission": a.get("mission"),
+				"logs": logs_by_day.get(d_str, []),
+				"estimated_deductions": ded_by_day.get(d_str, []),
+			}
+		)
+
+	return {
+		"employee": employee["name"],
+		"employee_name": employee.get("employee_name"),
+		"period_start": p_start,
+		"period_end": p_end,
+		"reset_period": preview.get("reset_period") or "Monthly",
+		"shift": preview.get("shift"),
+		"estimated": True,
+		"estimate_note": _("تقديري - يتم احتساب المبلغ النهائي عند إغلاق الرواتب"),
+		"total_deduction_days": flt(preview.get("total_days") or 0),
+		"deduction_rows": preview.get("rows") or [],
+		"days": day_items,
 	}
 
 

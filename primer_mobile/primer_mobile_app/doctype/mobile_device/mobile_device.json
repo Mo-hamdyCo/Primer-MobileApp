@@ -1,10 +1,11 @@
 {
  "actions": [],
- "autoname": "format:MDEV-{#####}",
+ "autoname": "naming_series:",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "help_intro",
+  "naming_series",
   "user",
   "employee",
   "device_id",
@@ -39,6 +40,14 @@
    "fieldname": "help_intro",
    "fieldtype": "HTML",
    "options": "<div class=\"alert alert-info\" dir=\"rtl\" style=\"text-align:right;margin-bottom:10px;\"><b>وظيفة هذا المستند:</b> سجل هواتف الموظفين المرتبطة بالحساب وحالة الجلسة وإشعارات الجهاز.<br><b>طريقة الاستخدام:</b> يمكنك متابعة آخر ظهور للجهاز أو الضغط على إيقاف الجلسة / حظر الجهاز لمنعه من الدخول فوراً.</div>"
+  },
+  {
+   "default": "MDEV-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "MDEV-.YYYY.-.#####"
   },
   {
    "description": "حساب الموظف المسجل على هذا الهاتف",
@@ -254,7 +263,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-06 17:25:00.000000",
+ "modified": "2026-12-12 18:45:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Device",
@@ -286,7 +295,7 @@
  "states": [],
  "track_changes": 0,
  "description": "سجل هواتف الموظفين المرتبطة بالحساب، وحالة الجلسة النشطة، ورمز الإشعارات، وإمكانية الإيقاف الفوري.",
- "naming_rule": "Expression",
+ "naming_rule": "By \"Naming Series\" field",
  "title_field": "device_name",
  "show_title_field_in_link": 1
 }
