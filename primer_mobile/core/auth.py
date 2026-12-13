@@ -61,7 +61,9 @@ def authenticate_mobile_bearer() -> None:
 	if not token:
 		return
 	path = "/" + getattr(frappe.request, "path", "").lstrip("/")
-	if not path.startswith(MOBILE_PREFIX) or path.startswith(f"{MOBILE_PREFIX}admin."):
+	if not path.startswith(MOBILE_PREFIX):
+		return
+	if path.startswith(f"{MOBILE_PREFIX}admin."):
 		frappe.local.response.http_status_code = 403
 		frappe.throw(_("Mobile tokens cannot access this endpoint."), exc=frappe.PermissionError, title="FORBIDDEN")
 	if path.endswith(("auth.issue_session", "auth.refresh")):

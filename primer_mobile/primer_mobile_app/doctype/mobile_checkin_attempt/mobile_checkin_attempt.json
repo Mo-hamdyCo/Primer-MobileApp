@@ -180,24 +180,29 @@
   }
  ],
  "links": [],
- "modified": "2026-12-12 18:45:00.000000",
+ "modified": "2026-12-13 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Mobile Checkin Attempt",
  "owner": "Administrator",
  "permissions": [
   {
+   "role": "System Manager",
    "delete": 1,
+   "export": 1,
    "read": 1,
-   "role": "System Manager"
+   "report": 1
   },
   {
+   "role": "Mobile Admin",
+   "export": 1,
    "read": 1,
-   "role": "Mobile Admin"
+   "report": 1
   },
   {
+   "role": "HR Manager",
    "read": 1,
-   "role": "HR Manager"
+   "report": 1
   }
  ],
  "search_fields": "employee,user,result,reason_code",

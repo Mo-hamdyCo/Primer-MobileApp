@@ -112,3 +112,27 @@ bench --site v15 clear-cache
 bench restart
 bench --site v15 execute primer_mobile.api.v1.admin.fcm_health
 ```
+
+---
+
+## 8. Health Audit & Server Doctor (`primer_mobile.health.doctor`)
+
+Run these commands on your cloud bench after pulling to run the `v1_9_health_cleanup` patch, sync DocType permissions/`__init__.py` fixes, clear cached bootinfo, and generate the full live DB report:
+
+```bash
+cd ~/frappev15
+bench --site v15 backup
+cd apps/primer_mobile
+git pull
+cd ../..
+bench --site v15 migrate
+bench --site v15 clear-cache
+bench restart
+
+# Read-only Doctor diagnostics (prints report and saves to sites/v15/private/files/primer_mobile_health.md)
+bench --site v15 execute primer_mobile.health.doctor.run
+# Deep mode (checks eval: depends_on fields too):
+bench --site v15 execute primer_mobile.health.doctor.run --args '[1]'
+```
+
+If `sites/v15/private/files/primer_mobile_health.md` shows `BOOTINFO_NO_MARKETPLACE` or an exception inside `get_bootinfo()`, paste that output back here so we can pinpoint the failing `boot_session` / `extend_bootinfo` app on the cloud server.

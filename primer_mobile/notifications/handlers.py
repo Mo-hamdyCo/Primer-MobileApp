@@ -8,7 +8,29 @@ saving or submitting any ERPNext / HRMS / custom document.
 from __future__ import annotations
 
 import frappe
-from frappe.utils import strip_html
+from frappe.utils import cint, strip_html
+
+
+def _should_skip_hook() -> bool:
+	"""Return True during install/migrate/import/patch/test or when mobile app is disabled."""
+	flags = getattr(frappe, "flags", None)
+	if flags and (
+		getattr(flags, "in_install", False)
+		or getattr(flags, "in_migrate", False)
+		or getattr(flags, "in_import", False)
+		or getattr(flags, "in_patch", False)
+		or (getattr(flags, "in_test", False) and not getattr(flags, "pm_force_handlers", False))
+	):
+		return True
+	try:
+		if frappe.db.table_exists("Primers Mobile Settings"):
+			s = frappe.get_cached_doc("Primers Mobile Settings")
+			if s and ("enabled" in s if isinstance(s, dict) else hasattr(s, "enabled")) and s.get("enabled") is not None:
+				if not cint(s.get("enabled")):
+					return True
+	except Exception:
+		pass
+	return False
 
 
 def _employee_user(employee_id: str | None) -> str | None:
@@ -39,6 +61,8 @@ def _status_changed_to(doc, allowed: set[str]) -> str | None:
 
 def on_leave_application_event(doc, method: str | None = None) -> None:
 	try:
+		if _should_skip_hook():
+			return
 		status = getattr(doc, "status", None)
 		if method == "after_insert" and status == "Open" and getattr(doc, "leave_approver", None):
 			_safe_emit("leave.requested", doc.leave_approver, doc=doc, state="Open")
@@ -64,6 +88,8 @@ def on_leave_application_event(doc, method: str | None = None) -> None:
 def on_salary_slip_submitted(doc, method: str | None = None) -> None:
 	"""CRITICAL SECURITY: Never include salary amounts in notification text/payload."""
 	try:
+		if _should_skip_hook():
+			return
 		emp_user = _employee_user(getattr(doc, "employee", None))
 		if not emp_user:
 			return
@@ -75,6 +101,8 @@ def on_salary_slip_submitted(doc, method: str | None = None) -> None:
 
 def on_attendance_request_event(doc, method: str | None = None) -> None:
 	try:
+		if _should_skip_hook():
+			return
 		emp = getattr(doc, "employee", None)
 		if method == "after_insert":
 			approver = frappe.db.get_value("Employee", emp, "leave_approver") if emp else None
@@ -98,6 +126,8 @@ def on_attendance_request_event(doc, method: str | None = None) -> None:
 
 def on_expense_claim_event(doc, method: str | None = None) -> None:
 	try:
+		if _should_skip_hook():
+			return
 		if method in ("after_insert", "on_update"):
 			approval_status = getattr(doc, "approval_status", None)
 			approver = getattr(doc, "expense_approver", None)
@@ -121,6 +151,8 @@ def on_expense_claim_event(doc, method: str | None = None) -> None:
 
 def on_shift_assignment_event(doc, method: str | None = None) -> None:
 	try:
+		if _should_skip_hook():
+			return
 		if method == "on_update":
 			changed = hasattr(doc, "has_value_changed") and (
 				doc.has_value_changed("shift_type") or doc.has_value_changed("start_date")
@@ -136,6 +168,8 @@ def on_shift_assignment_event(doc, method: str | None = None) -> None:
 
 def on_leave_allocation_submitted(doc, method: str | None = None) -> None:
 	try:
+		if _should_skip_hook():
+			return
 		emp_user = _employee_user(getattr(doc, "employee", None))
 		if emp_user:
 			_safe_emit("leave.balance_allocated", emp_user, doc=doc, state="Submitted")
@@ -145,6 +179,8 @@ def on_leave_allocation_submitted(doc, method: str | None = None) -> None:
 
 def on_mobile_mission_event(doc, method: str | None = None) -> None:
 	try:
+		if _should_skip_hook():
+			return
 		emp_user = _employee_user(getattr(doc, "employee", None))
 		if method == "after_insert" and getattr(doc, "request_source", "Admin Assigned") == "Admin Assigned":
 			if emp_user:
@@ -163,6 +199,8 @@ def on_mobile_mission_event(doc, method: str | None = None) -> None:
 def on_workflow_action_created(doc, method: str | None = None) -> None:
 	"""Bridge 1a: Workflow Action after_insert (status Open) -> workflow.action_required."""
 	try:
+		if _should_skip_hook():
+			return
 		if getattr(doc, "status", None) != "Open" or not getattr(doc, "user", None):
 			return
 		ref_dt = getattr(doc, "reference_doctype", None) or ""
@@ -181,6 +219,8 @@ def on_workflow_action_created(doc, method: str | None = None) -> None:
 def on_any_doc_workflow_change(doc, method: str | None = None) -> None:
 	"""Bridge 1b: Generic workflow_state change on any DocType -> workflow.decided."""
 	try:
+		if _should_skip_hook():
+			return
 		meta = getattr(doc, "meta", None)
 		if not meta or not meta.has_field("workflow_state"):
 			return
@@ -212,6 +252,8 @@ def on_any_doc_workflow_change(doc, method: str | None = None) -> None:
 def on_notification_log_created(doc, method: str | None = None) -> None:
 	"""Bridge 2: Frappe Notification Log after_insert -> frappe.<type>."""
 	try:
+		if _should_skip_hook():
+			return
 		for_user = getattr(doc, "for_user", None)
 		if not for_user:
 			return
@@ -247,6 +289,8 @@ def on_notification_log_created(doc, method: str | None = None) -> None:
 def on_pwa_notification_created(doc, method: str | None = None) -> None:
 	"""Existing HRMS PWA Notification handler — routed through emit() for dedup & bridge suppression."""
 	try:
+		if _should_skip_hook():
+			return
 		to_user = getattr(doc, "to_user", None)
 		if not to_user:
 			return

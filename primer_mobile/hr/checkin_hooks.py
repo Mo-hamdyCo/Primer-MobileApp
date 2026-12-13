@@ -67,6 +67,9 @@ def _resolve_shift_start_dt(employee: str, punch_dt: datetime, shift_name: str |
 
 
 def on_employee_checkin_before_save(doc, method: str | None = None) -> None:
+	flags = getattr(frappe, "flags", None)
+	if flags and (getattr(flags, "in_install", False) or getattr(flags, "in_migrate", False) or getattr(flags, "in_patch", False)):
+		return
 	if not is_hrms_installed():
 		return
 	lat = getattr(doc, "latitude", None)
@@ -77,6 +80,9 @@ def on_employee_checkin_before_save(doc, method: str | None = None) -> None:
 
 def on_employee_checkin_validate(doc, method: str | None = None) -> None:
 	"""Employee Checkin before_insert / validate hook."""
+	flags = getattr(frappe, "flags", None)
+	if flags and (getattr(flags, "in_install", False) or getattr(flags, "in_migrate", False) or getattr(flags, "in_patch", False)):
+		return
 	if not is_hrms_installed():
 		return
 
@@ -146,6 +152,9 @@ def on_employee_checkin_validate(doc, method: str | None = None) -> None:
 
 def on_attendance_before_validate(doc, method: str | None = None) -> None:
 	"""Attendance before_validate hook (HRMS): populate late_minutes, early_exit_minutes, missing_punch, mission."""
+	flags = getattr(frappe, "flags", None)
+	if flags and (getattr(flags, "in_install", False) or getattr(flags, "in_migrate", False) or getattr(flags, "in_patch", False)):
+		return
 	if not is_hrms_installed():
 		return
 

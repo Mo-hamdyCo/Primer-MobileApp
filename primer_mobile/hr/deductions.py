@@ -27,6 +27,9 @@ _RULE_ORDER = {"Late Entry": 0, "Early Exit": 1, "Missing Punch": 2}
 
 def validate_shift_type_deduction_rules(doc, method: str | None = None) -> None:
 	"""Shift Type validate hook: validate ranges, overlaps, percents, max 1 Missing Punch, and sort."""
+	flags = getattr(frappe, "flags", None)
+	if flags and (getattr(flags, "in_install", False) or getattr(flags, "in_migrate", False) or getattr(flags, "in_patch", False)):
+		return
 	if not is_hrms_installed():
 		return
 
@@ -508,6 +511,9 @@ def on_salary_slip_validate(slip, method: str | None = None) -> None:
 	and does NOT reduce taxable income.
 	Never modifies submitted slips (docstatus != 0).
 	"""
+	flags = getattr(frappe, "flags", None)
+	if flags and (getattr(flags, "in_install", False) or getattr(flags, "in_migrate", False) or getattr(flags, "in_patch", False)):
+		return
 	if not is_hrms_installed():
 		return
 	if cint(getattr(slip, "docstatus", 0)) != 0:

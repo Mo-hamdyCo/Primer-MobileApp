@@ -7,6 +7,14 @@ import frappe
 
 def bump_version(doc, method: str | None = None) -> None:
 	"""Advance bootstrap version only for a material insert/update/delete."""
+	flags = getattr(frappe, "flags", None)
+	if flags and (
+		getattr(flags, "in_install", False)
+		or getattr(flags, "in_migrate", False)
+		or getattr(flags, "in_import", False)
+		or getattr(flags, "in_patch", False)
+	):
+		return
 	before_save = doc.get_doc_before_save()
 	if method == "on_update" and before_save and _same_effective_config(doc, before_save):
 		return
