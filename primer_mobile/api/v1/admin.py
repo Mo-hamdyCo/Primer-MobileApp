@@ -38,6 +38,16 @@ def test_fcm_configuration() -> dict:
 	return {"ok": bool(res.get("ok")), "code": res.get("code"), "message": res.get("message")}
 
 
+@frappe.whitelist(methods=["POST"])
+def parse_google_services_file(file_url: str, preferred_package: str = "com.primers.hr") -> dict:
+	"""Parse an attached Firebase google-services.json file and return client settings."""
+	_require_admin()
+	from primer_mobile.notifications.fcm import load_google_services_from_file_url
+
+	parsed = load_google_services_from_file_url(file_url, preferred_package=preferred_package)
+	return {"ok": True, **parsed}
+
+
 @frappe.whitelist(methods=["GET", "POST"])
 def fcm_health() -> dict:
 	"""Return live FCM health stats computed from Mobile Push Log (F10)."""

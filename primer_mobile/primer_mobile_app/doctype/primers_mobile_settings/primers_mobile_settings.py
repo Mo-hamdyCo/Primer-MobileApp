@@ -45,11 +45,54 @@ class PrimersMobileSettings(Document):
 			self.deep_link_display = f"primersmobile://connect?server={base}"
 		except Exception:
 			pass
+		self._apply_google_services_file()
+
+	def _apply_google_services_file(self) -> None:
+		"""Populate Firebase client fields automatically from attached google-services.json."""
+		file_url = (getattr(self, "firebase_google_services_file", None) or "").strip()
+		if not file_url:
+			return
+
+		file_changed = False
+		try:
+			file_changed = bool(self.has_value_changed("firebase_google_services_file"))
+		except Exception:
+			file_changed = False
+
+		firebase_fields = (
+			"firebase_project_id",
+			"firebase_app_id",
+			"firebase_sender_id",
+			"firebase_api_key",
+		)
+		missing_any = any(not (getattr(self, fn, None) or "").strip() for fn in firebase_fields)
+		if not (file_changed or missing_any):
+			return
+
+		from primer_mobile.notifications.fcm import load_google_services_from_file_url
+
+		parsed = load_google_services_from_file_url(file_url)
+		for fn in firebase_fields:
+			val = (parsed.get(fn) or "").strip()
+			if val and (file_changed or not (getattr(self, fn, None) or "").strip()):
+				setattr(self, fn, val)
 
 	def on_update(self) -> None:
 		frappe.cache.delete_value("primers_mobile:config_version")
 		frappe.cache.delete_value("pm:settings")
 		frappe.cache.delete_value("pm:fcm:config_blocked")
+		try:
+			from primer_mobile.notifications.fcm import invalidate_oauth_token
+
+			proj = (getattr(self, "firebase_project_id", None) or "").strip()
+			if proj:
+				invalidate_oauth_token(proj)
+			before = self.get_doc_before_save()
+			prev_proj = (getattr(before, "firebase_project_id", None) or "").strip() if before else ""
+			if prev_proj and prev_proj != proj:
+				invalidate_oauth_token(prev_proj)
+		except Exception:
+			pass
 		_sync_categories_from_settings(self)
 
 

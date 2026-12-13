@@ -50,6 +50,7 @@
   "help_notifications",
   "push_enabled",
   "fcm_transport",
+  "firebase_google_services_file",
   "firebase_project_id",
   "firebase_app_id",
   "firebase_sender_id",
@@ -386,7 +387,7 @@
   {
    "fieldname": "help_notifications",
    "fieldtype": "HTML",
-   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>الإشعارات وFirebase | Notifications & Push</b><br>إعدادات التوصيل عبر FCM، التوازي، الاحتفاظ بالسجلات، وفئات الإشعارات المتاحة للتطبيق.<br><i>Configures Firebase FCM/Relay delivery, concurrency, log retention, and notification categories.</i></div>"
+   "options": "<div class=\"alert alert-info\" style=\"margin-bottom:8px;\"><b>الإشعارات وFirebase | Notifications & Push</b><br>أرفق ملف <code>google-services.json</code> من Firebase لتعبئة بيانات الربط تلقائياً، ثم أضف ملف <b>Firebase Service Account JSON</b> لتفعيل إرسال الإشعارات الفورية.<br><i>Attach <code>google-services.json</code> from Firebase to auto-fill client config, then import/paste your Service Account JSON for FCM HTTP v1 delivery.</i></div>"
   },
   {
    "default": "1",
@@ -402,6 +403,12 @@
    "fieldtype": "Select",
    "label": "Push Mode",
    "options": "DIRECT\nRELAY"
+  },
+  {
+   "description": "أرفق ملف google-services.json من مشروع Firebase لتعبئة Project ID و App ID و Sender ID و API Key تلقائياً",
+   "fieldname": "firebase_google_services_file",
+   "fieldtype": "Attach",
+   "label": "Google Services JSON (google-services.json)"
   },
   {
    "description": "معرف مشروع Firebase لإرسال الإشعارات الفورية",
@@ -728,7 +735,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-06 17:25:00.000000",
+ "modified": "2026-12-13 16:15:00.000000",
  "modified_by": "Administrator",
  "module": "Primer Mobile App",
  "name": "Primers Mobile Settings",

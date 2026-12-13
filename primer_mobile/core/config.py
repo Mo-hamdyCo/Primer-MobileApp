@@ -13,13 +13,24 @@ def bump_version(doc, method: str | None = None) -> None:
 	cache_key = "primers_mobile:config_version"
 	frappe.cache.delete_value(cache_key)
 	# Single DocType values live in tabSingles, so use Frappe's supported API.
+	# Pass update_modified=False so bumping config_version during on_update does not
+	# advance Primers Mobile Settings.modified after doc.save() (which causes
+	# TimestampMismatchError on the next Desk save without reload).
 	current_version = frappe.db.get_single_value("Primers Mobile Settings", "config_version") or 0
-	frappe.db.set_single_value("Primers Mobile Settings", "config_version", int(current_version) + 1)
+	new_version = int(current_version) + 1
+	frappe.db.set_single_value(
+		"Primers Mobile Settings",
+		"config_version",
+		new_version,
+		update_modified=False,
+	)
+	if getattr(doc, "doctype", None) == "Primers Mobile Settings":
+		doc.config_version = new_version
 
 
 def _same_effective_config(current, previous) -> bool:
 	"""Ignore Frappe bookkeeping fields when detecting a no-op Desk save."""
-	ignore = {"modified", "modified_by", "creation", "owner", "idx"}
+	ignore = {"modified", "modified_by", "creation", "owner", "idx", "config_version"}
 	left = {key: value for key, value in current.as_dict().items() if key not in ignore}
 	right = {key: value for key, value in previous.as_dict().items() if key not in ignore}
 	return left == right

@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 import frappe
+from frappe import _
 import requests
 from requests.adapters import HTTPAdapter
 
@@ -555,3 +556,172 @@ def validate_fcm_credentials() -> dict[str, Any]:
 		return {"ok": False, "code": exc.code, "message": str(exc)}
 	except Exception as exc:
 		return {"ok": False, "code": "CONFIG_INVALID", "message": f"Firebase validation failed: {exc}"}
+
+
+_MAX_GOOGLE_SERVICES_BYTES = 512 * 1024  # 512 KB
+
+
+def parse_google_services_json(
+	raw: str | bytes | dict[str, Any],
+	*,
+	preferred_package: str = "com.primers.hr",
+) -> dict[str, Any]:
+	"""Extract client Firebase options from a Firebase google-services.json payload."""
+	if isinstance(raw, dict):
+		data = raw
+	else:
+		if isinstance(raw, bytes):
+			try:
+				text = raw.decode("utf-8-sig")
+			except UnicodeDecodeError as exc:
+				raise ValueError("Invalid google-services.json: file is not valid UTF-8 text.") from exc
+		elif isinstance(raw, str):
+			text = raw.lstrip("\ufeff")
+		else:
+			raise ValueError("Invalid google-services.json: unsupported content type.")
+		try:
+			data = json.loads(text)
+		except (json.JSONDecodeError, TypeError) as exc:
+			raise ValueError(f"Invalid google-services.json: malformed JSON ({exc}).") from exc
+
+	if not isinstance(data, dict):
+		raise ValueError("Invalid google-services.json: root JSON value must be an object.")
+
+	if data.get("type") == "service_account" or ("private_key" in data and "client_email" in data):
+		raise ValueError(
+			"This file is a Firebase Service Account JSON, not google-services.json. "
+			"Attach google-services.json here, and import the Service Account JSON into Firebase Service Account JSON."
+		)
+
+	project_info = data.get("project_info")
+	if not isinstance(project_info, dict):
+		raise ValueError("Invalid google-services.json: missing 'project_info' object.")
+
+	project_id = str(project_info.get("project_id") or "").strip()
+	sender_id = str(project_info.get("project_number") or "").strip()
+	storage_bucket = str(project_info.get("storage_bucket") or "").strip()
+
+	clients_raw = data.get("client")
+	if not isinstance(clients_raw, list) or not clients_raw:
+		raise ValueError("Invalid google-services.json: missing 'client' array.")
+
+	candidates: list[dict[str, str]] = []
+	for entry in clients_raw:
+		if not isinstance(entry, dict):
+			continue
+		client_info = entry.get("client_info")
+		client_info = client_info if isinstance(client_info, dict) else {}
+		android_info = client_info.get("android_client_info")
+		android_info = android_info if isinstance(android_info, dict) else {}
+
+		app_id = str(client_info.get("mobilesdk_app_id") or "").strip()
+		package_name = str(android_info.get("package_name") or "").strip()
+
+		api_key = ""
+		api_keys = entry.get("api_key")
+		if isinstance(api_keys, list):
+			for key_item in api_keys:
+				if isinstance(key_item, dict):
+					val = str(key_item.get("current_key") or "").strip()
+					if val:
+						api_key = val
+						break
+
+		candidates.append(
+			{
+				"package_name": package_name,
+				"app_id": app_id,
+				"api_key": api_key,
+			}
+		)
+
+	if not candidates:
+		raise ValueError("Invalid google-services.json: no valid client entries found.")
+
+	preferred = (preferred_package or "").strip()
+	selected = None
+	if preferred:
+		selected = next((c for c in candidates if c["package_name"] == preferred), None)
+	if selected is None:
+		selected = next((c for c in candidates if c["package_name"].startswith("com.primers.")), None)
+	if selected is None:
+		selected = next((c for c in candidates if c["app_id"] and c["api_key"]), None)
+	if selected is None:
+		selected = candidates[0]
+
+	missing: list[str] = []
+	if not project_id:
+		missing.append("project_info.project_id")
+	if not sender_id:
+		missing.append("project_info.project_number")
+	if not selected["app_id"]:
+		missing.append("client[].client_info.mobilesdk_app_id")
+	if not selected["api_key"]:
+		missing.append("client[].api_key[].current_key")
+
+	if missing:
+		raise ValueError(f"google-services.json is missing required field(s): {', '.join(missing)}.")
+
+	available_packages = [c["package_name"] for c in candidates if c["package_name"]]
+	return {
+		"firebase_project_id": project_id,
+		"firebase_app_id": selected["app_id"],
+		"firebase_sender_id": sender_id,
+		"firebase_api_key": selected["api_key"],
+		"package_name": selected["package_name"],
+		"storage_bucket": storage_bucket,
+		"available_packages": available_packages,
+	}
+
+
+def load_google_services_from_file_url(
+	file_url: str,
+	*,
+	preferred_package: str = "com.primers.hr",
+) -> dict[str, Any]:
+	"""Safely load and parse a Frappe-attached google-services.json File record."""
+	clean_url = (file_url or "").strip()
+	if not clean_url:
+		frappe.throw(_("Please attach a google-services.json file first."), frappe.ValidationError)
+
+	if not (clean_url.startswith("/files/") or clean_url.startswith("/private/files/")) or ".." in clean_url:
+		frappe.throw(
+			_("Invalid google-services.json attachment URL. Please upload the JSON file directly."),
+			frappe.ValidationError,
+		)
+
+	file_rows = frappe.get_all(
+		"File",
+		filters={"file_url": clean_url},
+		fields=["name", "file_size", "attached_to_doctype"],
+		order_by="creation desc",
+		limit_page_length=5,
+	)
+	if not file_rows:
+		frappe.throw(_("Attached google-services.json file was not found."), frappe.ValidationError)
+
+	chosen = next(
+		(r for r in file_rows if r.get("attached_to_doctype") == "Primers Mobile Settings"),
+		file_rows[0],
+	)
+	if int(chosen.get("file_size") or 0) > _MAX_GOOGLE_SERVICES_BYTES:
+		frappe.throw(_("Attached google-services.json file exceeds 512 KB limit."), frappe.ValidationError)
+
+	file_doc = frappe.get_doc("File", chosen["name"])
+	try:
+		raw = file_doc.get_content()
+	except Exception as exc:
+		frappe.throw(
+			_("Could not read attached google-services.json file: {0}").format(exc),
+			frappe.ValidationError,
+		)
+
+	if isinstance(raw, bytes) and len(raw) > _MAX_GOOGLE_SERVICES_BYTES:
+		frappe.throw(_("Attached google-services.json file exceeds 512 KB limit."), frappe.ValidationError)
+	if isinstance(raw, str) and len(raw.encode("utf-8")) > _MAX_GOOGLE_SERVICES_BYTES:
+		frappe.throw(_("Attached google-services.json file exceeds 512 KB limit."), frappe.ValidationError)
+
+	try:
+		return parse_google_services_json(raw, preferred_package=preferred_package)
+	except ValueError as exc:
+		frappe.throw(_(str(exc)), frappe.ValidationError)

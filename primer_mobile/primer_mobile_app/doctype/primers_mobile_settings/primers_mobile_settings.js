@@ -23,7 +23,9 @@ frappe.ui.form.on("Primers Mobile Settings", {
 					if (!r.message) return;
 					const rows = (r.message.checks || []).map((c) => {
 						const color = c.status === "OK" ? "green" : c.status === "WARNING" ? "orange" : "red";
-						return `<tr><td><b>${frappe.utils.escape_html(c.name)}</b></td><td><span class="indicator-pill ${color}">${c.status}</span></td><td>${frappe.utils.escape_html(c.fix || c.detail || "")}</td></tr>`;
+						const label = c.title || c.name || "";
+						const note = c.fix || c.message || c.detail || "";
+						return `<tr><td><b>${frappe.utils.escape_html(label)}</b></td><td><span class="indicator-pill ${color}">${c.status}</span></td><td>${frappe.utils.escape_html(note)}</td></tr>`;
 					}).join("");
 					frappe.msgprint({
 						title: __("Mobile Health Check"),
@@ -94,6 +96,10 @@ frappe.ui.form.on("Primers Mobile Settings", {
 
 		render_fcm_health(frm);
 
+		frm.add_custom_button(__("Import Service Account JSON"), function () {
+			import_service_account_json(frm);
+		}, __("Notifications"));
+
 		frm.add_custom_button(__("Validate configuration"), function () {
 			frappe.call({
 				method: "primer_mobile.api.v1.admin.fcm_test",
@@ -150,7 +156,134 @@ frappe.ui.form.on("Primers Mobile Settings", {
 			);
 		}, __("Notifications"));
 	},
+
+	firebase_google_services_file(frm) {
+		const file_url = (frm.doc.firebase_google_services_file || "").trim();
+		if (!file_url) return;
+
+		frappe.call({
+			method: "primer_mobile.api.v1.admin.parse_google_services_file",
+			args: { file_url },
+			freeze: true,
+			freeze_message: __("Reading google-services.json..."),
+			callback(r) {
+				const data = r.message;
+				if (!data || !data.ok) return;
+
+				frm.set_value("firebase_project_id", data.firebase_project_id || "");
+				frm.set_value("firebase_app_id", data.firebase_app_id || "");
+				frm.set_value("firebase_sender_id", data.firebase_sender_id || "");
+				frm.set_value("firebase_api_key", data.firebase_api_key || "");
+
+				const pkgLabel = data.package_name ? ` (${data.package_name})` : "";
+				frappe.show_alert({
+					message: __(
+						"Firebase settings filled from google-services.json: Project {0}{1}. Click Save to apply.",
+						[data.firebase_project_id, pkgLabel]
+					),
+					indicator: "green",
+				});
+
+				if (data.package_name && data.package_name !== "com.primers.hr") {
+					frappe.msgprint({
+						title: __("Package Name Notice"),
+						indicator: "orange",
+						message: __(
+							"Auto-filled Firebase settings for Android package <b>{0}</b>. Make sure this matches the mobile app package (<b>com.primers.hr</b>).",
+							[frappe.utils.escape_html(data.package_name)]
+						),
+					});
+				}
+			},
+		});
+	},
 });
+
+function import_service_account_json(frm) {
+	const input = document.createElement("input");
+	input.type = "file";
+	input.accept = ".json,application/json";
+	input.onchange = function () {
+		const file = input.files && input.files[0];
+		if (!file) return;
+		if (file.size > 512 * 1024) {
+			frappe.msgprint({
+				title: __("File Too Large"),
+				indicator: "red",
+				message: __("Service Account JSON file exceeds 512 KB limit."),
+			});
+			return;
+		}
+		const reader = new FileReader();
+		reader.onload = function (ev) {
+			let parsed;
+			try {
+				const text = String(ev.target.result || "").replace(/^\uFEFF/, "");
+				parsed = JSON.parse(text);
+			} catch (e) {
+				frappe.msgprint({
+					title: __("Invalid JSON"),
+					indicator: "red",
+					message: __("Selected file is not valid JSON."),
+				});
+				return;
+			}
+			if (parsed && parsed.project_info && Array.isArray(parsed.client)) {
+				frappe.msgprint({
+					title: __("Wrong File"),
+					indicator: "orange",
+					message: __(
+						"This is a google-services.json file. Please attach it in the 'Google Services JSON (google-services.json)' field instead."
+					),
+				});
+				return;
+			}
+			const required = ["type", "project_id", "private_key", "client_email"];
+			const missing = required.filter((k) => !parsed || !parsed[k]);
+			if (missing.length || parsed.type !== "service_account") {
+				frappe.msgprint({
+					title: __("Invalid Service Account JSON"),
+					indicator: "red",
+					message: __(
+						"File must be a Firebase Service Account JSON (type = service_account) containing: {0}.",
+						[required.join(", ")]
+					),
+				});
+				return;
+			}
+			frm.set_value("firebase_service_account", JSON.stringify(parsed));
+			if (!frm.doc.firebase_project_id && parsed.project_id) {
+				frm.set_value("firebase_project_id", String(parsed.project_id).trim());
+			}
+			frappe.show_alert({
+				message: __(
+					"Firebase Service Account loaded ({0}). Click Save to store it encrypted.",
+					[parsed.client_email]
+				),
+				indicator: "green",
+			});
+			if (
+				frm.doc.firebase_project_id &&
+				parsed.project_id &&
+				frm.doc.firebase_project_id.trim() !== String(parsed.project_id).trim()
+			) {
+				frappe.msgprint({
+					title: __("Project ID Mismatch"),
+					indicator: "orange",
+					message: __(
+						"Service Account project_id (<b>{0}</b>) does not match Firebase Project ID (<b>{1}</b>). Both must come from the same Firebase project.",
+						[
+							frappe.utils.escape_html(String(parsed.project_id)),
+							frappe.utils.escape_html(frm.doc.firebase_project_id),
+						]
+					),
+				});
+			}
+		};
+		reader.readAsText(file);
+	};
+	input.click();
+}
 
 function render_fcm_health(frm) {
 	const field = frm.fields_dict.fcm_health_html;

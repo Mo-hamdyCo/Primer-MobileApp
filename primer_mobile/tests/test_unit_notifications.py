@@ -421,6 +421,168 @@ class TestNotificationsPipeline(unittest.TestCase):
 			self.frappe.get_doc = orig_get_doc
 			self.frappe.get_single = orig_get_single
 
+	def test_parse_google_services_json_and_file_loader(self):
+		fcm = importlib.import_module("primer_mobile.notifications.fcm")
+
+		sample = {
+			"project_info": {
+				"project_number": "694128752054",
+				"project_id": "first-mobile-test",
+				"storage_bucket": "first-mobile-test.firebasestorage.app",
+			},
+			"client": [
+				{
+					"client_info": {
+						"mobilesdk_app_id": "1:694128752054:android:other00000",
+						"android_client_info": {"package_name": "com.other.app"},
+					},
+					"api_key": [{"current_key": "AIzaOtherKey"}],
+				},
+				{
+					"client_info": {
+						"mobilesdk_app_id": "1:694128752054:android:73cb458256ffec891ebd17",
+						"android_client_info": {"package_name": "com.primers.hr"},
+					},
+					"api_key": [{"current_key": "AIzaPrimersKey"}],
+				},
+			],
+		}
+
+		# Prefers com.primers.hr when multiple clients exist and handles UTF-8 BOM
+		bom_bytes = ("\ufeff" + json.dumps(sample)).encode("utf-8")
+		parsed = fcm.parse_google_services_json(bom_bytes)
+		self.assertEqual(parsed["firebase_project_id"], "first-mobile-test")
+		self.assertEqual(parsed["firebase_sender_id"], "694128752054")
+		self.assertEqual(parsed["firebase_app_id"], "1:694128752054:android:73cb458256ffec891ebd17")
+		self.assertEqual(parsed["firebase_api_key"], "AIzaPrimersKey")
+		self.assertEqual(parsed["package_name"], "com.primers.hr")
+		self.assertEqual(parsed["available_packages"], ["com.other.app", "com.primers.hr"])
+
+		# Rejects Service Account JSON uploaded by mistake
+		with self.assertRaises(ValueError) as ctx:
+			fcm.parse_google_services_json(
+				{
+					"type": "service_account",
+					"project_id": "first-mobile-test",
+					"private_key": "-----BEGIN PRIVATE KEY-----",
+					"client_email": "fcm@first-mobile-test.iam.gserviceaccount.com",
+				}
+			)
+		self.assertIn("Service Account", str(ctx.exception))
+
+		# File URL loader rejects traversal / external URLs
+		with self.assertRaises(self.frappe.ValidationError):
+			fcm.load_google_services_from_file_url("https://evil.example/google-services.json")
+		with self.assertRaises(self.frappe.ValidationError):
+			fcm.load_google_services_from_file_url("/private/files/../site_config.json")
+
+		# File URL loader reads attached File doc cleanly
+		orig_get_all = self.frappe.get_all
+		orig_get_doc = self.frappe.get_doc
+		self.frappe.get_all = lambda dt, **kw: [
+			{"name": "FILE-001", "file_size": len(bom_bytes), "attached_to_doctype": "Primers Mobile Settings"}
+		] if dt == "File" else []
+		self.frappe.get_doc = lambda dt, name=None: types.SimpleNamespace(get_content=lambda: bom_bytes)
+		try:
+			loaded = fcm.load_google_services_from_file_url("/private/files/google-services.json")
+			self.assertEqual(loaded["firebase_project_id"], "first-mobile-test")
+			self.assertEqual(loaded["firebase_api_key"], "AIzaPrimersKey")
+		finally:
+			self.frappe.get_all = orig_get_all
+			self.frappe.get_doc = orig_get_doc
+
+	def test_settings_validate_autofills_google_services_without_overwriting_manual_edits(self):
+		settings_mod = importlib.import_module(
+			"primer_mobile.primer_mobile_app.doctype.primers_mobile_settings.primers_mobile_settings"
+		)
+		sample_bytes = json.dumps(
+			{
+				"project_info": {"project_number": "123456", "project_id": "demo-proj"},
+				"client": [
+					{
+						"client_info": {
+							"mobilesdk_app_id": "1:123456:android:abc",
+							"android_client_info": {"package_name": "com.primers.hr"},
+						},
+						"api_key": [{"current_key": "AIzaDemo"}],
+					}
+				],
+			}
+		).encode("utf-8")
+
+		orig_get_all = self.frappe.get_all
+		orig_get_doc = self.frappe.get_doc
+		self.frappe.get_all = lambda dt, **kw: [
+			{"name": "FILE-GS", "file_size": len(sample_bytes), "attached_to_doctype": "Primers Mobile Settings"}
+		] if dt == "File" else []
+		self.frappe.get_doc = lambda dt, name=None: types.SimpleNamespace(get_content=lambda: sample_bytes)
+		try:
+			doc = settings_mod.PrimersMobileSettings()
+			for attr, val in {
+				"session_epoch": 1,
+				"access_token_ttl_minutes": 60,
+				"session_policy": "Until revoked",
+				"refresh_token_ttl_days": 0,
+				"max_active_devices_per_user": 2,
+				"log_retention_days": 90,
+				"default_radius_m": 500,
+				"max_accuracy_m": 50,
+				"push_concurrency": 10,
+				"fcm_transport": "DIRECT",
+				"map_tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+				"map_attribution": "© OpenStreetMap contributors",
+				"firebase_google_services_file": "/private/files/google-services.json",
+				"firebase_project_id": "",
+				"firebase_app_id": "",
+				"firebase_sender_id": "",
+				"firebase_api_key": "",
+			}.items():
+				setattr(doc, attr, val)
+			doc.has_value_changed = lambda fn: fn == "firebase_google_services_file"
+			doc.validate()
+			self.assertEqual(doc.firebase_project_id, "demo-proj")
+			self.assertEqual(doc.firebase_sender_id, "123456")
+			self.assertEqual(doc.firebase_app_id, "1:123456:android:abc")
+			self.assertEqual(doc.firebase_api_key, "AIzaDemo")
+
+			# On subsequent save where attachment didn't change, manual edit is preserved
+			doc.firebase_api_key = "AIzaManualOverride"
+			doc.has_value_changed = lambda fn: False
+			doc.validate()
+			self.assertEqual(doc.firebase_api_key, "AIzaManualOverride")
+		finally:
+			self.frappe.get_all = orig_get_all
+			self.frappe.get_doc = orig_get_doc
+
+	def test_bump_version_preserves_settings_modified_timestamp(self):
+		config_mod = importlib.import_module("primer_mobile.core.config")
+
+		calls = []
+		orig_get_single = self.frappe.db.get_single_value
+		orig_set_single = self.frappe.db.get("set_single_value")
+
+		self.frappe.db.get_single_value = lambda dt, fn: 4
+		self.frappe.db.set_single_value = lambda dt, fn, val, **kw: calls.append((dt, fn, val, kw))
+		try:
+			before = _RowDict({"enabled": 1, "firebase_project_id": "old", "config_version": 4})
+			current = _RowDict({"doctype": "Primers Mobile Settings", "enabled": 1, "firebase_project_id": "new", "config_version": 4})
+			current.as_dict = lambda: dict(current)
+			before.as_dict = lambda: dict(before)
+			current.get_doc_before_save = lambda: before
+
+			config_mod.bump_version(current, "on_update")
+			self.assertEqual(len(calls), 1)
+			dt, fn, val, kw = calls[0]
+			self.assertEqual((dt, fn, val), ("Primers Mobile Settings", "config_version", 5))
+			self.assertIs(kw.get("update_modified"), False)
+			self.assertEqual(current.config_version, 5)
+		finally:
+			self.frappe.db.get_single_value = orig_get_single
+			if orig_set_single is not None:
+				self.frappe.db.set_single_value = orig_set_single
+			elif "set_single_value" in self.frappe.db:
+				del self.frappe.db["set_single_value"]
+
 
 if __name__ == "__main__":
 	unittest.main()
