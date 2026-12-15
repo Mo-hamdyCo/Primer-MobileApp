@@ -18,3 +18,16 @@
 
 4. **`Mobile Doc Config` & `Mobile KPI`:**
    - Verified `api/v1/modules.py` still exposes `get_kpis`, `list_docs`, and `get_doc` querying these two DocTypes, so both DocTypes are preserved and simply removed from the Setup workspace links.
+
+---
+
+# Auth & Multi-Device Hardening Migration (`v2_0_auth_device_hardening`)
+
+1. **Duplicate `(user, device_id)` Merge:**
+   - Groups `Mobile Device` rows by `(user, device_id)` and keeps the row with active/valid `access_token_hash` and most recent activity (`last_seen_at`, `modified`).
+   - Preserves valid `access_token_hash`, `refresh_token_hash`, `previous_refresh_token_hash`, and `fcm_token_hash` so active mobile installs remain logged in.
+2. **Duplicate FCM Token Resolution:**
+   - Ensures each non-empty `fcm_token_hash` appears on at most one `Mobile Device` row (the most recently updated row keeps it; older duplicates are cleared).
+3. **Database Constraints & Indexes:**
+   - Adds unique index `uq_pm_mobile_device_user_dev` on `(user, device_id)` and non-unique indexes on `fcm_token_hash`, `access_token_hash`, `refresh_token_hash`, and `previous_refresh_token_hash`.
+   - Backfills missing `status` values (`ACTIVE` when `access_token_hash` exists, `REVOKED` when disabled, otherwise `SIGNED_OUT`) and logs before/after row counts to `logs/primer_mobile_auth.log`.

@@ -243,6 +243,39 @@ def resolve_checkin_policy(employee: dict | None, profile: dict | None) -> dict 
 	return get_checkin_policy(profile)
 
 
+def _check_hrms_checkin_controller() -> tuple[bool, str | None]:
+	"""L6: check Employee Checkin controller safely so HRMS ImportError degrades gracefully."""
+	cache_key = "pm:hrms_checkin_controller_ok"
+	try:
+		cached = frappe.cache.get_value(cache_key)
+		if isinstance(cached, dict) and "ok" in cached:
+			return bool(cached["ok"]), cached.get("error")
+	except Exception:
+		pass
+
+	if "hrms" not in frappe.get_installed_apps() or not frappe.db.exists("DocType", "Employee Checkin"):
+		return False, "HRMS / Employee Checkin not installed"
+
+	ok = True
+	err = None
+	try:
+		from frappe.model.document import get_controller
+
+		get_controller("Employee Checkin")
+	except ImportError as exc:
+		ok = False
+		err = str(exc)
+	except Exception:
+		# Other metadata lookups may fail outside site context; do not falsely disable check-in
+		ok = True
+
+	try:
+		frappe.cache.set_value(cache_key, {"ok": ok, "error": err}, expires_in_sec=60)
+	except Exception:
+		pass
+	return ok, err
+
+
 def _user_can_access_view(cfg: dict, user: str, entitled_keys: set[str]) -> bool:
 	"""Check whether user has permission to view a configured DocType or Report."""
 	try:
@@ -288,7 +321,7 @@ def get_user_roles_flags(user: str) -> dict[str, bool]:
 
 
 def _with_fresh_badges(user: str, payload: dict) -> dict:
-	"""Attach live unread count without altering cached config block."""
+	"""Attach live unread count, device FCM status, and HRMS check-in health without altering cache."""
 	unreads = 0
 	try:
 		from primer_mobile.notifications.service import unread_count
@@ -296,9 +329,43 @@ def _with_fresh_badges(user: str, payload: dict) -> dict:
 		unreads = cint(unread_count(user).get("count", 0))
 	except Exception:
 		unreads = 0
+
 	out = dict(payload)
 	out["unread_notifications"] = unreads
 	out["badges"] = {"unread_count": unreads}
+
+	# S2: let the phone know whether this Mobile Device has an active registered FCM token on server
+	device_info = {"device_id": None, "has_fcm_token": False}
+	try:
+		session_meta = getattr(frappe.local, "mobile_session", None)
+		dev_id = (session_meta.get("device_id") if isinstance(session_meta, dict) else None) or (
+			frappe.get_request_header("X-Device-Id") if getattr(frappe, "request", None) else None
+		)
+		if dev_id and frappe.db.table_exists("Mobile Device"):
+			row = frappe.db.get_value(
+				"Mobile Device",
+				{"user": user, "device_id": dev_id, "enabled": 1},
+				["name", "fcm_token_hash"],
+				as_dict=True,
+			)
+			device_info = {
+				"device_id": dev_id,
+				"has_fcm_token": bool(row and row.get("fcm_token_hash")),
+			}
+	except Exception:
+		pass
+	out["device"] = device_info
+
+	# L6: degrade check-in feature cleanly if HRMS Employee Checkin controller raises ImportError
+	if isinstance(out.get("feature_availability"), dict) and "checkin" in out["feature_availability"]:
+		checkin_ok, checkin_err = _check_hrms_checkin_controller()
+		if not checkin_ok:
+			fa = dict(out["feature_availability"])
+			fa["checkin"] = "UNAVAILABLE"
+			out["feature_availability"] = fa
+			out["checkin_unavailable_code"] = "HRMS_CHECKIN_IMPORT_ERROR"
+			out["checkin_unavailable_reason"] = checkin_err or "Employee Checkin controller import failed"
+
 	return out
 
 

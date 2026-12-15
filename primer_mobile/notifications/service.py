@@ -15,17 +15,54 @@ from frappe.utils import cint, get_system_timezone, now_datetime
 # ---------------------------------------------------------------------------
 
 
+def _clear_fcm_on_device_doc(device_name: str) -> None:
+	"""Clear encrypted FCM token and hash on a Mobile Device without altering tokens."""
+	try:
+		doc = frappe.get_doc("Mobile Device", device_name)
+		doc.set_password("fcm_token", "")
+	except Exception:
+		pass
+	frappe.db.set_value(
+		"Mobile Device",
+		device_name,
+		{"fcm_token_hash": "", "fcm_token_updated_at": None},
+		update_modified=False,
+	)
+
+
 def register_fcm_token(user: str, device_id: str, token: str) -> dict:
 	if not token or not isinstance(token, str) or len(token) > 4096:
 		frappe.throw(_("Invalid FCM token."), frappe.ValidationError)
 
+	# Invariant I4: if authenticated via mobile bearer session, verify device ownership
+	session_meta = getattr(frappe.local, "mobile_session", None)
+	if isinstance(session_meta, dict) and session_meta.get("device_id"):
+		if session_meta["device_id"] != device_id:
+			frappe.throw(
+				_("Authenticated device does not match registration target."),
+				frappe.PermissionError,
+			)
+
 	device = _owned_device(user, device_id)
+	token_hash = hashlib.sha256(token.encode()).hexdigest()
+
+	# Invariant I4: an FCM token belongs to exactly one Mobile Device row at a time.
+	# Clear the same token hash from all other rows in the same transaction first.
+	other_rows = frappe.get_all(
+		"Mobile Device",
+		filters={"fcm_token_hash": token_hash, "name": ["!=", device.name]},
+		pluck="name",
+		limit_page_length=100,
+	)
+	for other_name in other_rows:
+		_clear_fcm_on_device_doc(other_name)
+
 	device_doc = frappe.get_doc("Mobile Device", device.name)
 	device_doc.set_password("fcm_token", token)
 	device_doc.save(ignore_permissions=True)
 	now = now_datetime()
 	updates: dict = {
-		"fcm_token_hash": hashlib.sha256(token.encode()).hexdigest(),
+		"fcm_token_hash": token_hash,
 		"fcm_token_updated_at": now,
 		"last_seen_at": now,
 	}
@@ -45,16 +82,15 @@ def register_fcm_token(user: str, device_id: str, token: str) -> dict:
 
 
 def unregister_fcm_token(user: str, device_id: str) -> dict:
+	session_meta = getattr(frappe.local, "mobile_session", None)
+	if isinstance(session_meta, dict) and session_meta.get("device_id"):
+		if session_meta["device_id"] != device_id:
+			frappe.throw(
+				_("Authenticated device does not match unregistration target."),
+				frappe.PermissionError,
+			)
 	device = _owned_device(user, device_id)
-	device_doc = frappe.get_doc("Mobile Device", device.name)
-	device_doc.set_password("fcm_token", "")
-	device_doc.save(ignore_permissions=True)
-	frappe.db.set_value(
-		"Mobile Device",
-		device.name,
-		{"fcm_token_hash": "", "fcm_token_updated_at": None},
-		update_modified=False,
-	)
+	_clear_fcm_on_device_doc(device.name)
 	return {"unregistered": True}
 
 

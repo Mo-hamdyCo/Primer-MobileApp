@@ -729,7 +729,12 @@ def _section_e_global_search(
 	orig_user = frappe.session.user
 	info["bootinfo_checks"] = {}
 	try:
-		import frappe.boot as fb
+		try:
+			import frappe.boot as fb
+		except Exception as exc:
+			info["bootinfo_checks"]["import_error"] = str(exc)
+			lines.append(f"- `frappe.boot` import unavailable: `{exc}`")
+			return info, lines
 
 		for u in test_users:
 			try:
@@ -764,16 +769,212 @@ def _section_e_global_search(
 	return info, lines
 
 
-def run(deep: int = 0) -> dict[str, Any]:
-	"""Run read-only Primer Mobile health audit, print report, and save to private/files."""
+def _section_auth(
+	problems: list[dict[str, str]],
+	warnings: list[dict[str, str]],
+	target_user: str | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+	"""Read-only auth, multi-device, FCM uniqueness, and user readiness check."""
+	info: dict[str, Any] = {
+		"settings": {},
+		"device_counts": {},
+		"with_fcm_token": 0,
+		"duplicate_user_device": 0,
+		"duplicate_fcm_hashes": 0,
+		"ghost_active_gt30d": 0,
+		"over_limit_users": [],
+		"tokens_on_disabled_users": 0,
+		"hrms_checkin_controller_ok": True,
+		"target_user": None,
+	}
+	lines = ["## E2. Auth & Multi-Device Health", ""]
+
+	# 1. Settings gate overview
+	try:
+		settings = frappe.get_cached_doc("Primers Mobile Settings")
+		s_info = {
+			"enabled": cint(getattr(settings, "enabled", 0)),
+			"maintenance_mode": cint(getattr(settings, "maintenance_mode", 0)),
+			"min_version_code": cint(getattr(settings, "min_version_code", 0)),
+			"max_active_devices_per_user": cint(getattr(settings, "max_active_devices_per_user", 0)),
+			"device_limit_policy": getattr(settings, "device_limit_policy", "Revoke oldest") or "Revoke oldest",
+			"login_rate_limit_per_minute": cint(getattr(settings, "login_rate_limit_per_minute", 20)),
+			"session_epoch": cint(getattr(settings, "session_epoch", 1) or 1),
+		}
+		info["settings"] = s_info
+		lines.append(
+			f"- Settings: enabled=`{s_info['enabled']}`, maintenance=`{s_info['maintenance_mode']}`, "
+			f"min_ver=`{s_info['min_version_code']}`, max_devices=`{s_info['max_active_devices_per_user']}` "
+			f"(`{s_info['device_limit_policy']}`), rate_limit=`{s_info['login_rate_limit_per_minute']}/min`, "
+			f"epoch=`{s_info['session_epoch']}`"
+		)
+		if not s_info["enabled"]:
+			_add_finding(problems, "AUTH_DISABLED", "Primers Mobile Settings `enabled` is 0.", "Enable mobile access in Primers Mobile Settings.")
+		if s_info["maintenance_mode"]:
+			_add_finding(warnings, "AUTH_MAINTENANCE", "Primers Mobile Settings `maintenance_mode` is 1.", "Disable maintenance_mode when maintenance finishes.")
+	except Exception as exc:
+		lines.append(f"- Settings check error: `{exc}`")
+
+	# 2. HRMS Employee Checkin controller import check (L6)
+	try:
+		if "hrms" in frappe.get_installed_apps() and frappe.db.exists("DocType", "Employee Checkin"):
+			try:
+				from frappe.model.document import get_controller
+
+				get_controller("Employee Checkin")
+				info["hrms_checkin_controller_ok"] = True
+				lines.append("- HRMS `Employee Checkin` controller import: OK")
+			except ImportError as exc:
+				info["hrms_checkin_controller_ok"] = False
+				lines.append(f"- HRMS `Employee Checkin` controller import: FAILED (`{exc}`)")
+				_add_finding(
+					warnings,
+					"HRMS_CHECKIN_IMPORT",
+					f"`Employee Checkin` controller raises ImportError (`{exc}`); login/bootstrap still work, check-in marked UNAVAILABLE.",
+					"Fix broken HRMS hrms.hr.utils import on server.",
+				)
+	except Exception:
+		pass
+
+	# 3. Mobile Device inventory & duplicates
+	if frappe.db.table_exists("Mobile Device"):
+		try:
+			rows = frappe.get_all(
+				"Mobile Device",
+				fields=[
+					"name",
+					"user",
+					"device_id",
+					"status",
+					"enabled",
+					"last_seen_at",
+					"creation",
+					"fcm_token_hash",
+					"access_token_hash",
+					"refresh_token_hash",
+				],
+				limit_page_length=5000,
+			)
+			counts: dict[str, int] = {}
+			fcm_count = 0
+			pair_counts: dict[tuple[str, str], int] = {}
+			fcm_hash_counts: dict[str, int] = {}
+			ghosts = 0
+			active_by_user: dict[str, int] = {}
+			tokens_on_bad_user = 0
+
+			cutoff_30d = frappe.utils.add_days(frappe.utils.now_datetime(), -30)
+			enabled_users_cache: dict[str, bool] = {}
+
+			for r in rows:
+				st = r.get("status") or "UNKNOWN"
+				counts[st] = counts.get(st, 0) + 1
+				if r.get("fcm_token_hash"):
+					fcm_count += 1
+					fcm_hash_counts[r["fcm_token_hash"]] = fcm_hash_counts.get(r["fcm_token_hash"], 0) + 1
+				if r.get("user") and r.get("device_id"):
+					k = (r["user"], r["device_id"])
+					pair_counts[k] = pair_counts.get(k, 0) + 1
+
+				if st == "ACTIVE" and cint(r.get("enabled", 1)):
+					ref_dt = r.get("last_seen_at") or r.get("creation")
+					if ref_dt and str(ref_dt) < str(cutoff_30d):
+						ghosts += 1
+					else:
+						active_by_user[r["user"]] = active_by_user.get(r["user"], 0) + 1
+
+				if (r.get("access_token_hash") or r.get("refresh_token_hash")) and r.get("user"):
+					u = r["user"]
+					if u not in enabled_users_cache:
+						enabled_users_cache[u] = bool(cint(frappe.db.get_value("User", u, "enabled")))
+					if not enabled_users_cache[u]:
+						tokens_on_bad_user += 1
+
+			dup_pairs = sum(1 for v in pair_counts.values() if v > 1)
+			dup_fcms = sum(1 for v in fcm_hash_counts.values() if v > 1)
+			max_dev = info["settings"].get("max_active_devices_per_user", 0)
+			over_limit = [u for u, c in active_by_user.items() if max_dev > 0 and c > max_dev]
+
+			info["device_counts"] = counts
+			info["with_fcm_token"] = fcm_count
+			info["duplicate_user_device"] = dup_pairs
+			info["duplicate_fcm_hashes"] = dup_fcms
+			info["ghost_active_gt30d"] = ghosts
+			info["over_limit_users"] = over_limit
+			info["tokens_on_disabled_users"] = tokens_on_bad_user
+
+			lines.append(
+				f"- Devices: `{counts}`, with_fcm=`{fcm_count}`, dup_(user,device_id)=`{dup_pairs}`, "
+				f"dup_fcm_hash=`{dup_fcms}`, ghost_>30d=`{ghosts}`, over_limit_users=`{len(over_limit)}`, "
+				f"tokens_on_disabled_users=`{tokens_on_bad_user}`"
+			)
+			if dup_pairs:
+				_add_finding(problems, "DUP_DEVICES", f"{dup_pairs} duplicate `(user, device_id)` Mobile Device groups found.", "Run `bench --site <site> migrate` (patch `v2_0_auth_device_hardening`).")
+			if dup_fcms:
+				_add_finding(warnings, "DUP_FCM", f"{dup_fcms} FCM token hashes appear on multiple Mobile Device rows.", "Run `bench --site <site> migrate` (patch `v2_0_auth_device_hardening`).")
+			if ghosts:
+				_add_finding(warnings, "GHOST_DEVICES", f"{ghosts} ACTIVE devices unseen for >30 days.", "Run daily purge or mark stale.")
+		except Exception as exc:
+			lines.append(f"- Device inventory error: `{exc}`")
+
+	# 4. Specific user readiness diagnosis
+	if target_user:
+		diag: dict[str, Any] = {"user": target_user, "exists": bool(frappe.db.exists("User", target_user))}
+		if diag["exists"]:
+			diag["user_enabled"] = cint(frappe.db.get_value("User", target_user, "enabled"))
+			emp = frappe.db.get_value("Employee", {"user_id": target_user}, ["name", "status"], as_dict=True)
+			diag["employee"] = dict(emp) if emp else None
+			try:
+				from primer_mobile.core.access import resolve_profile
+
+				prof = resolve_profile(target_user)
+				diag["profile"] = prof.get("name") if prof else None
+			except Exception as exc:
+				diag["profile_error"] = str(exc)
+			if frappe.db.table_exists("Mobile Device"):
+				diag["devices"] = frappe.get_all(
+					"Mobile Device",
+					filters={"user": target_user},
+					fields=["name", "device_name", "status", "enabled", "last_seen_at", "fcm_token_hash"],
+					limit_page_length=20,
+				)
+			lines.append(
+				f"- Target user `{target_user}`: user_enabled=`{diag['user_enabled']}`, "
+				f"employee=`{diag.get('employee')}`, profile=`{diag.get('profile')}`, "
+				f"devices=`{len(diag.get('devices') or [])}`"
+			)
+			if not diag["user_enabled"]:
+				_add_finding(problems, "USER_DISABLED", f"Target user `{target_user}` is disabled.", "Enable user in Desk.")
+			if not diag.get("profile"):
+				_add_finding(problems, "USER_NO_PROFILE", f"Target user `{target_user}` has no matching Mobile Access Profile.", "Assign Mobile Access Profile or add Everyone rule.")
+		else:
+			lines.append(f"- Target user `{target_user}` does NOT exist.")
+			_add_finding(problems, "USER_MISSING", f"User `{target_user}` does not exist.", "Check user email spelling.")
+		info["target_user"] = diag
+
+	return info, lines
+
+
+def run(deep: int | str = 0, user: str | None = None) -> dict[str, Any]:
+	"""Run read-only Primer Mobile health audit, print report, and save to private/files.
+
+	Supports `run()`, `run(1)`, `run("hamdy@primer.com")`, and `run(deep=1, user="hamdy@primer.com")`.
+	"""
+	if isinstance(deep, str) and not deep.isdigit():
+		user = user or deep
+		deep_flag = 1
+	else:
+		deep_flag = cint(deep)
+
 	problems: list[dict[str, str]] = []
 	warnings: list[dict[str, str]] = []
 
-	sec_a_res, sec_a_lines = _section_a_doctypes(problems, warnings, deep=cint(deep))
+	sec_a_res, sec_a_lines = _section_a_doctypes(problems, warnings, deep=deep_flag)
 	sec_b_res, sec_b_lines = _section_b_routes(problems, warnings)
 	sec_c_res, sec_c_lines = _section_c_hooks(problems, warnings)
 	sec_d_res, sec_d_lines = _section_d_core_tampering(problems, warnings)
 	sec_e_res, sec_e_lines = _section_e_global_search(problems, warnings)
+	sec_e2_res, sec_e2_lines = _section_auth(problems, warnings, target_user=user)
 
 	sec_f_lines = [
 		"## F. Summary",
@@ -794,7 +995,7 @@ def run(deep: int = 0) -> dict[str, Any]:
 		sec_f_lines.append("- None")
 
 	report_lines = [
-		f"# Primers Mobile Health Report (deep={cint(deep)})",
+		f"# Primers Mobile Health Report (deep={deep_flag})",
 		"",
 		*sec_a_lines,
 		"",
@@ -805,6 +1006,8 @@ def run(deep: int = 0) -> dict[str, Any]:
 		*sec_d_lines,
 		"",
 		*sec_e_lines,
+		"",
+		*sec_e2_lines,
 		"",
 		*sec_f_lines,
 		"",
@@ -824,7 +1027,7 @@ def run(deep: int = 0) -> dict[str, Any]:
 
 	return {
 		"ok": len(problems) == 0,
-		"deep": cint(deep),
+		"deep": deep_flag,
 		"problems_count": len(problems),
 		"warnings_count": len(warnings),
 		"problems": problems,
@@ -834,6 +1037,7 @@ def run(deep: int = 0) -> dict[str, Any]:
 		"hooks": sec_c_res,
 		"core_tampering": sec_d_res,
 		"global_search": sec_e_res,
+		"auth": sec_e2_res,
 		"report_path": report_path,
 		"report_md": report_md,
 	}

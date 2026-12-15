@@ -72,7 +72,39 @@ def purge_expired_mobile_data() -> None:
 	_delete_in_batches("Mobile Notification", {"modified": ["<", cutoff]})
 	_delete_in_batches("Mobile Idempotency Record", {"expires_at": ["<", now]})
 	_delete_in_batches("Mobile Temporary Upload", {"expires_at": ["<", now]})
+	_mark_ghost_devices_stale(now)
+	_delete_in_batches(
+		"Mobile Device",
+		{"status": ["in", ["REVOKED", "SIGNED_OUT", "STALE"]], "modified": ["<", cutoff]},
+	)
 	_prune_stale_fcm_tokens(now)
+
+
+def _mark_ghost_devices_stale(now=None, window_days: int = 30) -> int:
+	"""Invariant I6: mark ACTIVE devices unseen for >30 days STALE without clearing session hashes."""
+	if not frappe.db.table_exists("Mobile Device"):
+		return 0
+	now = now or now_datetime()
+	ghost_cutoff = add_days(now, -cint(window_days or 30))
+	rows = frappe.get_all(
+		"Mobile Device",
+		filters={"status": "ACTIVE"},
+		fields=["name", "last_seen_at", "creation"],
+		limit_page_length=5000,
+	)
+	marked = 0
+	for d in rows:
+		ref_dt = d.get("last_seen_at") or d.get("creation")
+		if ref_dt and str(ref_dt) >= str(ghost_cutoff):
+			continue
+		frappe.db.set_value(
+			"Mobile Device",
+			d.name,
+			{"status": "STALE", "status_reason": "GHOST_30D"},
+			update_modified=False,
+		)
+		marked += 1
+	return marked
 
 
 def _prune_stale_fcm_tokens(now=None) -> int:

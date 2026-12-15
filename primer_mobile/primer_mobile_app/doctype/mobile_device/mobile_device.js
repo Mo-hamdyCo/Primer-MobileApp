@@ -22,6 +22,38 @@ frappe.ui.form.on("Mobile Device", {
 			);
 		}, __("Actions"));
 
+		if (frm.doc.user) {
+			frm.add_custom_button(__("Revoke All User Devices"), function () {
+				frappe.confirm(
+					__("Force re-login on ALL devices of user {0}?", [frm.doc.user]),
+					function () {
+						frappe.call({
+							method: "primer_mobile.api.v1.admin.force_relogin",
+							args: { user: frm.doc.user },
+							freeze: true,
+							callback(r) {
+								const cnt = (r.message && r.message.revoked_count) || 0;
+								frappe.show_alert({ message: __("Revoked {0} device(s).", [cnt]), indicator: "orange" });
+								frm.reload_doc();
+							},
+						});
+					}
+				);
+			}, __("Actions"));
+		}
+
+		frm.add_custom_button(__("Mark Stale"), function () {
+			frappe.call({
+				method: "primer_mobile.api.v1.admin.mark_device_stale",
+				args: { device: frm.doc.name },
+				freeze: true,
+				callback() {
+					frappe.show_alert({ message: __("Device marked STALE and push token cleared."), indicator: "yellow" });
+					frm.reload_doc();
+				},
+			});
+		}, __("Actions"));
+
 		if (frm.doc.enabled) {
 			frm.add_custom_button(__("Block Device"), function () {
 				frappe.call({

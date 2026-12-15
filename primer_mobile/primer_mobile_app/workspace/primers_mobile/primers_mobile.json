@@ -119,7 +119,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "٤. شاشات الهاتف والموافقات",
-   "link_count": 3,
+   "link_count": 4,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -132,6 +132,16 @@
    "link_to": "Mobile Doc Config",
    "link_type": "DocType",
    "onboard": 1,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "مؤشرات الأداء (Mobile KPI)",
+   "link_count": 0,
+   "link_to": "Mobile KPI",
+   "link_type": "DocType",
+   "onboard": 0,
    "type": "Link"
   },
   {
@@ -159,7 +169,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "٥. الأجهزة والسجلات",
-   "link_count": 6,
+   "link_count": 8,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -180,6 +190,26 @@
    "label": "السجل الموحد (Mobile Log)",
    "link_count": 0,
    "link_to": "Mobile Log",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "محاولات الحضور (Mobile Checkin Attempt)",
+   "link_count": 0,
+   "link_to": "Mobile Checkin Attempt",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "سجل إرسال الإشعارات (Mobile Push Log)",
+   "link_count": 0,
+   "link_to": "Mobile Push Log",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"

@@ -7,9 +7,22 @@ from frappe import _
 from frappe.utils import add_to_date, cint, now_datetime
 
 from primer_mobile.core.access import bootstrap as resolve_bootstrap
+from primer_mobile.core.auth_log import log_auth_event
+from primer_mobile.core.errors import make_error_response
 from primer_mobile.core.mobile_api import require_mobile_session
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+
+
+def _check_service_state(step: str = "app") -> dict | None:
+	settings = frappe.get_single("Primers Mobile Settings")
+	if not cint(getattr(settings, "enabled", 0)):
+		log_auth_event(step=step, outcome="rejected", code="SERVICE_DISABLED")
+		return make_error_response("SERVICE_DISABLED", http_status_code=403)
+	if cint(getattr(settings, "maintenance_mode", 0)):
+		log_auth_event(step=step, outcome="rejected", code="MAINTENANCE")
+		return make_error_response("MAINTENANCE", http_status_code=503)
+	return None
 
 
 def _require_enabled() -> None:
@@ -24,26 +37,35 @@ def _require_enabled() -> None:
 
 @frappe.whitelist(methods=["GET", "POST"])
 def get_config_version() -> dict:
-	_require_enabled()
+	blocked = _check_service_state(step="config_version")
+	if blocked:
+		return blocked
 	return {"config_version": cint(frappe.get_single("Primers Mobile Settings").config_version)}
 
 
 @frappe.whitelist(methods=["GET", "POST"])
 def bootstrap() -> dict:
 	"""Authoritative bootstrap configuration for the authenticated mobile user."""
-	_require_enabled()
+	device_id = frappe.get_request_header("X-Device-Id") if getattr(frappe, "request", None) else None
+	blocked = _check_service_state(step="bootstrap")
+	if blocked:
+		return blocked
 	if frappe.session.user == "Guest":
-		frappe.local.response.http_status_code = 401
-		frappe.throw(_("Authentication is required."), title="UNAUTHENTICATED")
-
-	data = resolve_bootstrap(frappe.session.user)
-	if not data.get("access_granted"):
+		log_auth_event(step="bootstrap", device_id=device_id, outcome="rejected", code="UNAUTHENTICATED")
 		frappe.local.response.http_status_code = 403
-		frappe.throw(
-			_("No mobile access profile matches your account. Ask your administrator to assign a profile or run 'Create default configuration'."),
-			title="NO_PROFILE",
-		)
+		frappe.throw(_("Authentication is required."), frappe.PermissionError, title="UNAUTHENTICATED")
 
+	user = frappe.session.user
+	if not cint(frappe.db.get_value("User", user, "enabled") or 0):
+		log_auth_event(step="bootstrap", user=user, device_id=device_id, outcome="rejected", code="USER_DISABLED")
+		return make_error_response("USER_DISABLED", http_status_code=403)
+
+	data = resolve_bootstrap(user)
+	if not data.get("access_granted"):
+		log_auth_event(step="bootstrap", user=user, device_id=device_id, outcome="rejected", code="NO_PROFILE")
+		return make_error_response("NO_PROFILE", http_status_code=403)
+
+	log_auth_event(step="bootstrap", user=user, device_id=device_id, outcome="ok")
 	return data
 
 

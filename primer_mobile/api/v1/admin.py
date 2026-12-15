@@ -223,10 +223,50 @@ def preview_bootstrap(user: str | None = None, employee: str | None = None) -> d
 	return data
 
 
+def _clear_device_auth_and_fcm(device_name: str, extra_updates: dict, clear_tokens: bool = True) -> None:
+	"""Clear FCM token (plus session hashes when clear_tokens=True) and update a Mobile Device."""
+	try:
+		doc = frappe.get_doc("Mobile Device", device_name)
+		doc.set_password("fcm_token", "")
+	except Exception:
+		pass
+	updates = dict(extra_updates)
+	updates["fcm_token_hash"] = ""
+	updates["fcm_token_updated_at"] = None
+	if clear_tokens:
+		updates.update(
+			{
+				"access_token_hash": "",
+				"refresh_token_hash": "",
+				"previous_refresh_token_hash": "",
+				"previous_refresh_valid_until": None,
+			}
+		)
+	frappe.db.set_value("Mobile Device", device_name, updates, update_modified=False)
+
+
 @frappe.whitelist(methods=["POST"])
-def force_relogin(device: str | None = None, user: str | None = None) -> dict:
-	"""Force re-login on one device, list of devices, or all devices of a user."""
+def force_relogin(device: str | None = None, user: str | None = None, all_users: int = 0) -> dict:
+	"""Force re-login on one device, list of devices, all devices of a user, or everyone."""
 	_require_admin(allow_hr=True)
+
+	if cint(all_users):
+		res = force_relogin_all()
+		active_devices = frappe.get_all(
+			"Mobile Device",
+			filters={"status": "ACTIVE"},
+			fields=["name", "access_token_hash"],
+			limit_page_length=5000,
+		)
+		now = now_datetime()
+		for d in active_devices:
+			invalidate_token_cache(d.get("access_token_hash"))
+			_clear_device_auth_and_fcm(
+				d.name,
+				{"status": "REVOKED", "status_reason": "ADMIN_FORCED_ALL", "revoked_at": now},
+				clear_tokens=True,
+			)
+		return {"ok": True, "revoked_count": len(active_devices), "session_epoch": res["session_epoch"]}
 
 	filters = {}
 	if device:
@@ -257,45 +297,31 @@ def force_relogin(device: str | None = None, user: str | None = None) -> dict:
 			except Exception:
 				frappe.log_error(title="Primers Mobile: force_relogin session push failed")
 		invalidate_token_cache(d.get("access_token_hash"))
-		frappe.db.set_value(
-			"Mobile Device",
+		_clear_device_auth_and_fcm(
 			d.name,
-			{
-				"status": "REVOKED",
-				"status_reason": "ADMIN_FORCED",
-				"revoked_at": now,
-				"access_token_hash": "",
-				"refresh_token_hash": "",
-				"previous_refresh_token_hash": "",
-				"previous_refresh_valid_until": None,
-			},
-			update_modified=False,
+			{"status": "REVOKED", "status_reason": "ADMIN_FORCED", "revoked_at": now},
+			clear_tokens=True,
 		)
 	return {"ok": True, "revoked_count": len(devices)}
 
 
 @frappe.whitelist(methods=["POST"])
 def block_device(device: str) -> dict:
-	"""Disable/block a Mobile Device and clear its session tokens."""
+	"""Disable/block a Mobile Device and clear its session and FCM tokens."""
 	_require_admin(allow_hr=True)
 	if not frappe.db.exists("Mobile Device", device):
 		frappe.throw(_("Device not found."), frappe.DoesNotExistError)
 	old_hash = frappe.db.get_value("Mobile Device", device, "access_token_hash")
 	invalidate_token_cache(old_hash)
-	frappe.db.set_value(
-		"Mobile Device",
+	_clear_device_auth_and_fcm(
 		device,
 		{
 			"enabled": 0,
 			"status": "REVOKED",
 			"status_reason": "DEVICE_BLOCKED",
 			"revoked_at": now_datetime(),
-			"access_token_hash": "",
-			"refresh_token_hash": "",
-			"previous_refresh_token_hash": "",
-			"previous_refresh_valid_until": None,
 		},
-		update_modified=False,
+		clear_tokens=True,
 	)
 	return {"ok": True}
 
@@ -311,6 +337,22 @@ def unblock_device(device: str) -> dict:
 		device,
 		{"enabled": 1, "status": "SIGNED_OUT", "status_reason": "UNBLOCKED"},
 		update_modified=False,
+	)
+	return {"ok": True}
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_device_stale(device: str) -> dict:
+	"""Mark a Mobile Device STALE and clear its push token while leaving audit trail."""
+	_require_admin(allow_hr=True)
+	if not frappe.db.exists("Mobile Device", device):
+		frappe.throw(_("Device not found."), frappe.DoesNotExistError)
+	old_hash = frappe.db.get_value("Mobile Device", device, "access_token_hash")
+	invalidate_token_cache(old_hash)
+	_clear_device_auth_and_fcm(
+		device,
+		{"status": "STALE", "status_reason": "ADMIN_MARKED_STALE"},
+		clear_tokens=False,
 	)
 	return {"ok": True}
 
