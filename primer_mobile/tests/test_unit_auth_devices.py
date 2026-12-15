@@ -656,6 +656,22 @@ class TestAuthMultiDeviceHardening(unittest.TestCase):
 		self.assertIn("## E2. Auth & Multi-Device Health", d_res["report_md"])
 		self.assertIn("## F. Summary", d_res["report_md"])
 
+	def test_16_handshake_canonical_url_preserves_https_behind_proxy(self):
+		public_mod = importlib.reload(importlib.import_module("primer_mobile.api.v1.public"))
+		orig_get_url = public_mod.get_url
+		try:
+			public_mod.get_url = lambda: "http://primers.cloud"
+			self.frappe.request.headers = {"X-Forwarded-Proto": "https"}
+			self.frappe.request.scheme = "http"
+			self.assertEqual(public_mod.handshake()["canonical_url"], "https://primers.cloud")
+
+			public_mod.get_url = lambda: "http://localhost:8000"
+			self.frappe.request.headers = {}
+			self.frappe.request.scheme = "http"
+			self.assertEqual(public_mod.handshake()["canonical_url"], "http://localhost:8000")
+		finally:
+			public_mod.get_url = orig_get_url
+
 
 if __name__ == "__main__":
 	unittest.main()
