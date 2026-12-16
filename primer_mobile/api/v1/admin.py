@@ -58,7 +58,7 @@ def fcm_health() -> dict:
 	settings = frappe.get_single("Primers Mobile Settings")
 	proj = (getattr(settings, "firebase_project_id", None) or "").strip()
 	try:
-		has_sa = bool(settings.get_password("firebase_service_account"))
+		has_sa = bool(settings.get_password("firebase_service_account", raise_exception=False))
 	except Exception:
 		has_sa = False
 
@@ -141,7 +141,7 @@ def fcm_test(device_name: str | None = None, user: str | None = None, validate_o
 			sample_dev = devs[0] if devs else None
 		if sample_dev:
 			try:
-				tok = frappe.get_doc("Mobile Device", sample_dev).get_password("fcm_token")
+				tok = frappe.get_doc("Mobile Device", sample_dev).get_password("fcm_token", raise_exception=False)
 				if tok:
 					send_hybrid_message(
 						tok,
@@ -226,8 +226,9 @@ def preview_bootstrap(user: str | None = None, employee: str | None = None) -> d
 def _clear_device_auth_and_fcm(device_name: str, extra_updates: dict, clear_tokens: bool = True) -> None:
 	"""Clear FCM token (plus session hashes when clear_tokens=True) and update a Mobile Device."""
 	try:
-		doc = frappe.get_doc("Mobile Device", device_name)
-		doc.set_password("fcm_token", "")
+		from frappe.utils.password import remove_encrypted_password
+
+		remove_encrypted_password("Mobile Device", device_name, "fcm_token")
 	except Exception:
 		pass
 	updates = dict(extra_updates)
@@ -446,7 +447,7 @@ def get_health() -> dict:
 	# 4. Firebase FCM
 	fcm_project = bool(getattr(settings, "firebase_project_id", None))
 	try:
-		fcm_sa = bool(settings.get_password("firebase_service_account"))
+		fcm_sa = bool(settings.get_password("firebase_service_account", raise_exception=False))
 	except Exception:
 		fcm_sa = False
 	if fcm_project and fcm_sa:

@@ -5,6 +5,8 @@ All endpoints enforce user ownership — no cross-user reads or writes.
 
 from __future__ import annotations
 
+import builtins
+
 import frappe
 from frappe import _
 from frappe.utils import cint
@@ -15,7 +17,7 @@ from primer_mobile.notifications.service import (
 	list_notifications,
 	list_preferences,
 	mark_all_read,
-	mark_read,
+	mark_read as _service_mark_read,
 	mark_read_bulk,
 	set_preference,
 	unread_count,
@@ -140,21 +142,21 @@ def mark_read(ids=None, all: int = 0) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def mark_as_read(names: list | None = None) -> dict:
+def mark_as_read(names: builtins.list | None = None) -> dict:
 	"""Mark one or more notifications as read. Only the owner can mark.
 
 	Request body: { "names": ["NOTIF-00001", "NOTIF-00002"] }
 	Response: { "updated": 2 }
 	"""
 	require_mobile_session()
-	if not names or not isinstance(names, list):
+	if not names or not isinstance(names, builtins.list):
 		frappe.throw(_("'names' must be a non-empty list of notification names."), frappe.ValidationError)
 	updated = 0
 	for name in names:
 		if not isinstance(name, str) or not name.strip():
 			continue
 		try:
-			mark_read(frappe.session.user, name.strip())
+			_service_mark_read(frappe.session.user, name.strip())
 			updated += 1
 		except frappe.DoesNotExistError:
 			pass  # Skip notifications not belonging to this user

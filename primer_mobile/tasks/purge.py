@@ -125,8 +125,9 @@ def _prune_stale_fcm_tokens(now=None) -> int:
 		if ref_dt and ref_dt >= stale_cutoff:
 			continue
 		try:
-			doc = frappe.get_doc("Mobile Device", d.name)
-			doc.set_password("fcm_token", "")
+			from frappe.utils.password import remove_encrypted_password
+
+			remove_encrypted_password("Mobile Device", d.name, "fcm_token")
 			frappe.db.set_value(
 				"Mobile Device",
 				d.name,

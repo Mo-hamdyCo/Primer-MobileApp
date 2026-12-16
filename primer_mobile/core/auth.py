@@ -60,10 +60,9 @@ def _clear_fcm_fields_on_device(device_name: str, *, clear_tokens: bool = True) 
 	except Exception:
 		pass
 	try:
-		if frappe.db.exists("Mobile Device", device_name):
-			doc = frappe.get_doc("Mobile Device", device_name)
-			if hasattr(doc, "set_password"):
-				doc.set_password("fcm_token", "")
+		from frappe.utils.password import remove_encrypted_password
+
+		remove_encrypted_password("Mobile Device", device_name, "fcm_token")
 	except Exception:
 		pass
 

@@ -91,12 +91,12 @@ def execute() -> dict:
 			# Preserve FCM token hash onto keeper if keeper lacks one
 			if not keeper.get("fcm_token_hash") and dup.get("fcm_token_hash"):
 				try:
+					from frappe.utils.password import set_encrypted_password
+
 					dup_doc = frappe.get_doc("Mobile Device", dup.name)
 					raw_fcm = dup_doc.get_password("fcm_token", raise_exception=False) or ""
 					if raw_fcm:
-						keeper_doc = frappe.get_doc("Mobile Device", keeper.name)
-						keeper_doc.set_password("fcm_token", raw_fcm)
-						keeper_doc.save(ignore_permissions=True)
+						set_encrypted_password("Mobile Device", keeper.name, raw_fcm, "fcm_token")
 				except Exception:
 					pass
 				frappe.db.set_value(
@@ -137,8 +137,9 @@ def execute() -> dict:
 		)
 		for stale in rows[1:]:
 			try:
-				doc = frappe.get_doc("Mobile Device", stale.name)
-				doc.set_password("fcm_token", "")
+				from frappe.utils.password import remove_encrypted_password
+
+				remove_encrypted_password("Mobile Device", stale.name, "fcm_token")
 			except Exception:
 				pass
 			frappe.db.set_value(

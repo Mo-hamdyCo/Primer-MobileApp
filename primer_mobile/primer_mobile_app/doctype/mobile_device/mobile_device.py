@@ -7,6 +7,9 @@ from frappe.model.document import Document
 
 class MobileDevice(Document):
 	def validate(self) -> None:
+		# fcm_token is hidden/read_only and written via set_encrypted_password; prevent Desk save()
+		# Document._save_passwords() from removing it when the form submits an empty value.
+		self.flags.ignore_save_passwords = ["fcm_token"]
 		if self.user and self.device_id:
 			existing = frappe.db.exists(
 				"Mobile Device",

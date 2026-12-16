@@ -786,7 +786,7 @@ def _retry_log(log_name: str, notification_name: str, device_name: str) -> None:
 
 def _get_fcm_token(device) -> str | None:
 	try:
-		token = frappe.get_doc("Mobile Device", device.name).get_password("fcm_token")
+		token = frappe.get_doc("Mobile Device", device.name).get_password("fcm_token", raise_exception=False)
 		return token if token else None
 	except Exception:
 		return None
@@ -802,8 +802,9 @@ def _deactivate_fcm_token(token: str) -> None:
 	)
 	for device_name in devices:
 		try:
-			dev_doc = frappe.get_doc("Mobile Device", device_name)
-			dev_doc.set_password("fcm_token", "")
+			from frappe.utils.password import remove_encrypted_password
+
+			remove_encrypted_password("Mobile Device", device_name, "fcm_token")
 			frappe.db.set_value(
 				"Mobile Device",
 				device_name,

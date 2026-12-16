@@ -353,7 +353,7 @@ def _get_oauth_token(settings, project_id: str, *, force_refresh: bool = False) 
 	import google.auth.transport.requests
 	import google.oauth2.service_account
 
-	sa_json_raw = settings.get_password("firebase_service_account")
+	sa_json_raw = settings.get_password("firebase_service_account", raise_exception=False)
 	if not sa_json_raw:
 		raise FCMError("CONFIG_MISSING", _HUMAN_ERROR_MESSAGES["CONFIG_MISSING"], retryable=False)
 	try:
@@ -516,7 +516,7 @@ def validate_fcm_credentials() -> dict[str, Any]:
 	if not proj:
 		return {"ok": False, "code": "CONFIG_MISSING", "message": _HUMAN_ERROR_MESSAGES["CONFIG_MISSING"]}
 
-	sa_raw = settings.get_password("firebase_service_account")
+	sa_raw = settings.get_password("firebase_service_account", raise_exception=False)
 	if not sa_raw:
 		return {"ok": False, "code": "CONFIG_MISSING", "message": _HUMAN_ERROR_MESSAGES["CONFIG_MISSING"]}
 

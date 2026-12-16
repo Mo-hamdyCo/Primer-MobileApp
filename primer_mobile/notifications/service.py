@@ -18,8 +18,9 @@ from frappe.utils import cint, get_system_timezone, now_datetime
 def _clear_fcm_on_device_doc(device_name: str) -> None:
 	"""Clear encrypted FCM token and hash on a Mobile Device without altering tokens."""
 	try:
-		doc = frappe.get_doc("Mobile Device", device_name)
-		doc.set_password("fcm_token", "")
+		from frappe.utils.password import remove_encrypted_password
+
+		remove_encrypted_password("Mobile Device", device_name, "fcm_token")
 	except Exception:
 		pass
 	frappe.db.set_value(
@@ -57,9 +58,9 @@ def register_fcm_token(user: str, device_id: str, token: str) -> dict:
 	for other_name in other_rows:
 		_clear_fcm_on_device_doc(other_name)
 
-	device_doc = frappe.get_doc("Mobile Device", device.name)
-	device_doc.set_password("fcm_token", token)
-	device_doc.save(ignore_permissions=True)
+	from frappe.utils.password import set_encrypted_password
+
+	set_encrypted_password("Mobile Device", device.name, token, "fcm_token")
 	now = now_datetime()
 	updates: dict = {
 		"fcm_token_hash": token_hash,

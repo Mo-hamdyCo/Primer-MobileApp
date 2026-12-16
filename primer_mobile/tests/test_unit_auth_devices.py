@@ -52,6 +52,7 @@ class _InMemoryEnv:
 			accent_color="#00BFFF",
 		)
 		self.cache: dict[str, object] = {}
+		self.encrypted_passwords: dict[tuple[str, str, str], str] = {}
 		self.indexes: set[str] = set()
 		self.seq = 0
 		self.sql_log: list[str] = []
@@ -67,7 +68,7 @@ class _InMemoryEnv:
 			self._saved_db_attrs[k] = getattr(frappe.db, k, None)
 		for k in ("now_datetime", "get_datetime", "add_days", "add_to_date"):
 			self._saved_utils_attrs[k] = getattr(_frappe_utils, k, None)
-		for mod_name in ("frappe.utils.synchronization", "frappe.model.document"):
+		for mod_name in ("frappe.utils.synchronization", "frappe.model.document", "frappe.utils.password"):
 			self._saved_sys_modules[mod_name] = sys.modules.get(mod_name)
 
 		frappe.session = frappe._dict(user="Administrator", data=frappe._dict())
@@ -88,6 +89,25 @@ class _InMemoryEnv:
 		sync_mod = types.ModuleType("frappe.utils.synchronization")
 		sync_mod.filelock = _Lock
 		sys.modules["frappe.utils.synchronization"] = sync_mod
+
+		pw_mod = types.ModuleType("frappe.utils.password")
+
+		def _set_encrypted_password(doctype, name, pwd, fieldname="password"):
+			env.encrypted_passwords[(doctype, name, fieldname)] = pwd
+
+		def _remove_encrypted_password(doctype, name, fieldname="password"):
+			env.encrypted_passwords.pop((doctype, name, fieldname), None)
+
+		def _get_decrypted_password(doctype, name, fieldname="password", raise_exception=True):
+			val = env.encrypted_passwords.get((doctype, name, fieldname))
+			if not val and raise_exception:
+				frappe.throw("Password not found")
+			return val
+
+		pw_mod.set_encrypted_password = _set_encrypted_password
+		pw_mod.remove_encrypted_password = _remove_encrypted_password
+		pw_mod.get_decrypted_password = _get_decrypted_password
+		sys.modules["frappe.utils.password"] = pw_mod
 
 		frappe.generate_hash = lambda length=16: secrets.token_hex((length + 1) // 2)[:length]
 		frappe.get_request_header = lambda k, default=None: frappe.request.headers.get(k, default)
@@ -248,13 +268,9 @@ class _InMemoryEnv:
 			def get(self, k, default=None):
 				return self.__dict__.get(k, default)
 
-			def set_password(self, k, v):
-				self.__dict__[f"_{k}_raw"] = v
-				if self.get("name") and self.get("name") in env.devices:
-					env.devices[self["name" if False else "name"] if False else self.name][f"_{k}_raw"] = v
-
 			def get_password(self, k, raise_exception=True):
-				return self.__dict__.get(f"_{k}_raw", "")
+				dt = getattr(self, "doctype", None) or "Mobile Device"
+				return _get_decrypted_password(dt, self.name, k, raise_exception=raise_exception)
 
 			def insert(self, **kw):
 				env.seq += 1
